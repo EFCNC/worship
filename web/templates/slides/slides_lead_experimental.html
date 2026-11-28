@@ -779,16 +779,13 @@
     }
 
     $(document).ready(function() {
-        Reveal.initialize({
+        Reveal.initialize(presentation_reveal_options({
             embedded: true,
             loop: false,
             hash: false,
             slideNumber: true,
-            progress: true,
-            width: 1280,
-            height: 720,
-            margin: 0.04
-        });
+            progress: true
+        }));
 
         load_slides();
         fit_reveal_wrapper();

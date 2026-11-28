@@ -58,14 +58,14 @@
 
     $(document).ready(function() {
         $('#header').hide();
-		Reveal.initialize({
+		Reveal.initialize(presentation_reveal_options({
 			hash: false,
 			slideNumber: false,
 			loop: false,
 			overview: false,
 			progress: false,
 			controls: false
-		});
+		}));
         load_slides(lang);
     });
 

@@ -22,6 +22,14 @@
     let slide_refreshed = false;
     let presentationDisplayMode = 'normal';
 
+    function presentation_reveal_options(options) {
+        return Object.assign({
+            width: 1280,
+            height: 720,
+            margin: 0.04
+        }, options || {});
+    }
+
     // Socket Server url
     let socket_url = window.location.host;
     let socket = io.connect(socket_url);

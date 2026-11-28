@@ -1860,15 +1860,12 @@ Reveal.on('slidechanged', function(event) {
 $(document).ready(function() {
     set_admin_navigation_mode('edit', false);
     load_slides();    // Populate the deck before Reveal binds its controls
-    Reveal.initialize({
+    Reveal.initialize(presentation_reveal_options({
         embedded: true,
         overview: false,
         slideNumber: true,
-        progress: false,
-        width: 1280,
-        height: 720,
-        margin: 0.04
-    });
+        progress: false
+    }));
 
     select_admin_tab('tools');
     update_admin_section_navigation();
@@ -1898,8 +1895,9 @@ $(document).ready(function() {
    after the current one, with a few verses per page (Chinese = origin text,
    English = region text), the same shape the slide composer creates. */
 
-var BIBLE_PAGE_MAX_ZH = 120;    // Chinese characters per page (same budget as presentation.js)
-var BIBLE_PAGE_MAX_EN = 260;    // English characters per page
+var BIBLE_PAGE_MAX_LINES = 9;
+var BIBLE_ZH_CHARS_PER_LINE = 20;
+var BIBLE_EN_CHARS_PER_LINE = 52;
 var BIBLE_CONFIRM_PAGES = 20;   // ask before creating more pages than this
 var bible_pending = null;       // last successful search: { title, pages }
 var bible_search_token = 0;     // lets a newer search ignore an older, slower response
@@ -1912,22 +1910,30 @@ function bible_verse_html(verse, language) {
     return '<sup>' + verse.number + '</sup> ' + composer_text_to_html(verse[language]);
 }
 
-// Greedy: keep adding verses to a page until either language would exceed its budget
+function estimate_bible_lines(text, charsPerLine) {
+    return text ? Math.ceil(Array.from(text).length / charsPerLine) : 0;
+}
+
+function estimate_bible_verse_lines(verse) {
+    return estimate_bible_lines(verse.zh, BIBLE_ZH_CHARS_PER_LINE) +
+        estimate_bible_lines(verse.en, BIBLE_EN_CHARS_PER_LINE);
+}
+
+// The two languages stack vertically, so budget their estimated wrapped lines together.
 function build_bible_pages(passage) {
     var groups = [];
     var current = null;
     passage.verses.forEach(function(verse) {
-        if (current && (current.zhChars + verse.zh.length > BIBLE_PAGE_MAX_ZH ||
-                current.enChars + verse.en.length > BIBLE_PAGE_MAX_EN)) {
+        var verseLines = estimate_bible_verse_lines(verse);
+        if (current && current.lines + verseLines > BIBLE_PAGE_MAX_LINES) {
             current = null;
         }
         if (!current) {
-            current = { verses: [], zhChars: 0, enChars: 0 };
+            current = { verses: [], lines: 0 };
             groups.push(current);
         }
         current.verses.push(verse);
-        current.zhChars += verse.zh.length;
-        current.enChars += verse.en.length;
+        current.lines += verseLines;
     });
     return groups.map(function(group) {
         return {
