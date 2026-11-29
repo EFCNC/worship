@@ -8,6 +8,36 @@
 /* =========================================
    Core Layout & Containers
    ========================================= */
+.song-search-actions .search_container {
+    position: relative;
+    flex: 0 1 320px;
+    min-width: 0;
+    margin-left: auto;
+}
+
+.song-search-actions #keyword {
+    box-sizing: border-box;
+    width: 100%;
+    padding-right: 40px;
+}
+
+.song-search-actions #search_btn {
+    position: absolute;
+    top: 50%;
+    right: 3px;
+    padding: 6px 8px;
+    transform: translateY(-50%);
+    background: transparent;
+    color: #555;
+}
+
+.song-search-actions #search_btn:hover,
+.song-search-actions #search_btn:focus-visible {
+    transform: translateY(-50%);
+    background: transparent;
+    color: #009698;
+}
+
 #worship, #song_list {
     display: flex;
     flex-direction: column;
@@ -96,6 +126,12 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
+}
+
+#worship.is-collapsed .song-details-row,
+#worship.is-collapsed .language-priority-widget,
+#worship.is-collapsed .song-notes-row {
+    display: none !important;
 }
 
 /* .song-title {
@@ -481,7 +517,9 @@
 }
 .song-tab:hover { background: none; transform: none; }
 
-#middle_content:empty::before, #right_content:empty::before { content: "No songs to show."; display: block; padding: 20px; color: #666; font-style: italic; text-align: center; }
+#middle_content:empty::before, #right_content:empty::before { content: "Search for a song."; display: block; padding: 20px; color: #666; font-style: italic; text-align: center; }
+#song_list[data-searched="true"] #middle_content:empty::before,
+#song_list[data-searched="true"] #right_content:empty::before { content: "No songs to show."; }
 
 @media (max-width: 768px) {
     .song-tab { pointer-events: auto; cursor: pointer; }
@@ -535,26 +573,29 @@
 {% block content %}
 <div class="custom-loader" style="display:none"></div>
 <h3><span class="arrow left" name="-1">&lt;</span> {{ w.date }} <span class="arrow right" name="1">&gt;</span></h3>
-<!-- Container of worship songs -->
+
+<!-- Container of sermon info -->
 <div id="sermon-data_card" class="app-card"></div>
-
-<div class="action_btn_container">
-    <div class="search_container">
-        <input id="keyword" type="text" placeholder="Search songs..."">
-        <button id="search_btn">Search</button>
-    </div>
-    <button id="add_new_song_btn">Add New Song</button>
-    <button class="save_btn" style="display: none;">Save</button>
-    <button class="reset_btn" style="display: none;">Reset</button>
-    </div>
     
- <!-- sortable songs -->
-<div id="worship" class="app-card"></div>
-
 <div class="action_btn_container">
+    <button class="collapse_btn">Collapse All</button>
+    <button id="add_new_song_btn">Add New Song</button>
     <button class="save_btn" style="display: none;">Save</button>
     <!--<button class="export_btn" onclick="javascript:export_file({{ id }})">Export</button>-->
     <button class="reset_btn" style="display: none;">Reset</button>
+</div>
+
+ <!-- sortable songs -->
+
+<div id="worship" class="app-card"></div>
+
+<div class="action_btn_container song-search-actions">
+    <button class="save_btn" style="display: none;">Save</button>
+    <button class="reset_btn" style="display: none;">Reset</button>
+    <div class="search_container">
+        <input id="keyword" type="text" placeholder="Search songs..." aria-label="Search songs">
+        <button id="search_btn" type="button" aria-label="Search" title="Search"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i></button>
+    </div>
 </div>
 
 <div id="song_list" class="app-card" data-tab="left">
@@ -762,6 +803,11 @@
     /* =========================================================
        Action Buttons (Save & Reset)
        ========================================================= */
+    $(document).on('click', '.collapse_btn', function() {
+        const isCollapsed = $('#worship').toggleClass('is-collapsed').hasClass('is-collapsed');
+        $(this).text(isCollapsed ? 'Expand All' : 'Collapse All');
+    });
+
     $(document).on('click', '.save_btn', function() {
         let notesChanged = worship_notes_temp !== (worship_data.notes || '');
         let songsChanged = songs_have_changes();
@@ -1322,6 +1368,7 @@
 
             $("#right_content").html(left);
             $("#middle_content").html(right);
+            $("#song_list").attr("data-searched", "true");
             $("#song_list").show();
             showSongTab('middle');
             $('html,body').animate({scrollTop: $("#song_list").offset().top - headerOffset}, 'slow');
@@ -1387,9 +1434,9 @@
             lang = $(this).attr('lang');
 
             // Scroll first, then execute render
-            scrollToTarget(id).done(() => {
+            //scrollToTarget(id).done(() => {
                 render_song(id, db, lang, 1).always(stopLoading);
-            });
+            //});
 
         }
         // When songs in current dB is clicked, add it to panel
