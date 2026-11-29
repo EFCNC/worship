@@ -185,13 +185,13 @@
 
     $(document).ready(function() {
         // Init Reveal
-        Reveal.initialize({
+        Reveal.initialize(presentation_reveal_options({
 	        embedded: true,
 	    	loop: true,
 	    	hash: false,
 			slideNumber: true,
 			progress: true
-    	});
+        }));
 
     	load_slides();    // Load slides
     });
