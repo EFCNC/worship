@@ -5,6 +5,7 @@
 {% block extra_css %}
 <meta name="viewport" content="width=device-width, initial-scale=1" charset="utf-8">
 <link rel="stylesheet" href="/static/css/worship-shared.css">
+<link rel="stylesheet" href="/static/css/chord_lyrics.css">
 <style>
 .reference {
     padding: 0.5em;
@@ -12,17 +13,6 @@
     align-items: center;
     flex-wrap: wrap;
     gap: 8px;
-}
-
-span.chunk {
-    position:relative;
-}
-
-span.chunk:before {
-    font-size: 0.65em;
-    content:attr(data-chord);
-    position:absolute;
-    top:-1.5em;
 }
 
 .song_chord {
@@ -181,6 +171,7 @@ h3 {
 {% block extra_js %}
 <script src="/static/js/config.js"></script>
 <script src="/static/js/bible.js"></script>
+<script src="/static/js/chord_lyrics.js"></script>
 <script>
     // --- DATA INITIALIZATION ---
     const sharp = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
@@ -542,6 +533,7 @@ h3 {
             }
         }
         document.getElementById('worship').innerHTML = finalHtml;
+        adjustChordSpacing(document.getElementById('worship'));
     }
 
     // console.log(tab)

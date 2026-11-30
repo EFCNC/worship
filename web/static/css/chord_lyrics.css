@@ -1,0 +1,20 @@
+span.chunk {
+    position: relative;
+}
+
+span.chunk::before {
+    content: attr(data-chord);
+    position: absolute;
+    left: 0;
+    top: -1.8em;
+    font-size: 0.65em;
+    white-space: nowrap;
+}
+
+span.chunk::after {
+    content: "";
+    display: inline-block;
+    width: var(--chord-reserve, 0px);
+    height: 0;
+    line-height: 0;
+}
