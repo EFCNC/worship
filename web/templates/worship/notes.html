@@ -16,7 +16,7 @@
 }
 
 .song_chord {
-    line-height: 200%;
+    line-height: 2.2;
 }
 
 .song.bilingual {
@@ -43,24 +43,18 @@
     grid-template-columns: minmax(0, 1fr);
 }
 
-.song_container {
+.song_and_notes_container {
     display: flex;
     width: 100%;
     align-items: center;
 }
 
-.song_block {
+.song_lyrics_container {
     text-align: center;
     background-color: #e0e0e0;
     width: 50%;
     position: relative;
     color: #000;
-}
-
-.song_block > span {
-    position: absolute;
-    top: 5px;
-    left: 5px;
 }
 
 .notes {
@@ -129,11 +123,11 @@ h3 {
 }
 
 @media (max-width: 768px) {
-    .song_container {
+    .song_and_notes_container {
         flex-direction: column;
     }
     
-    .song_block, .notes {
+    .song_lyrics_container, .notes {
         width: 100%;
         margin-bottom: 10px;
     }
@@ -382,7 +376,7 @@ h3 {
                 }
             }
 
-            contentHtml += `<div><span><strong>[${item.label}]</strong></span>`;
+            contentHtml += `<div class="block"><strong>[${item.label}]</strong>`;
             if (showBilingual) {
                 const originLines = originContent.split(/\r?\n/);
                 const regionLines = regionText.split(/\r?\n/);
@@ -400,7 +394,7 @@ h3 {
                 const songClass = showChords ? 'song_chord' : 'song';
                 contentHtml += `<div class="${songClass}">${originContent.replace(/\r?\n/g, '<br/>')}</div>`;
             }
-            contentHtml += `</div><br/>`;
+            contentHtml += '</div>';
         }
         return contentHtml;
     }
@@ -524,8 +518,8 @@ h3 {
                             ${sequenceDisplay}
                             ${getMediaLinksHtml(item)}
                         </div>
-                        <div class="song_container">
-                            <div class="song_block">${renderSongContent(item)}</div>
+                        <div class="song_and_notes_container">
+                            <div class="song_lyrics_container">${renderSongContent(item)}</div>
                             <div class="notes">${(item.notes || '').replace(/\n/g, '<br/>')}</div>
                         </div>
                     </div><br/>`;

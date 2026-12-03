@@ -15,11 +15,18 @@
     });
 
     function chordWidth(chunk) {
+        const chord = chunk.dataset.chord || '';
+        if (!chord) return 0;
+
         const style = window.getComputedStyle(chunk, '::before');
         measureElement.style.font = style.font;
         measureElement.style.letterSpacing = style.letterSpacing;
         measureElement.style.textTransform = style.textTransform;
-        measureElement.textContent = chunk.dataset.chord || '';
+        measureElement.style.padding = style.padding;
+        measureElement.style.border = style.border;
+        measureElement.style.boxSizing = style.boxSizing;
+        measureElement.textContent = chord;
+
         return measureElement.getBoundingClientRect().width;
     }
 

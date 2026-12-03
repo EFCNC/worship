@@ -8,9 +8,8 @@
 <style>
   #song_lyrics_container {
     font-size: 1.25em;
-    line-height: 200%;
+    line-height: 2.2;
     text-align: center;
-    width: 100%;
   }
 
   .bilingual-section {
@@ -74,7 +73,7 @@
     <button id="bilingual_toggle" type="button" aria-pressed="false">Bilingual</button>
   </div>
   
-  <div id="song_lyrics_container"></div>
+  <div id="song_lyrics_container" class="song_lyrics_container"></div>
 </div>
 {% endblock %}
 
@@ -200,16 +199,16 @@
                 const primaryRows = primaryText.split(/\r?\n/);
                 const secondaryRows = secondaryText.split(/\r?\n/);
                 const rowCount = Math.max(chordRows.length, primaryRows.length, secondaryRows.length);
-                let sectionHtml = `<div class="block"><strong>[${item.label}]</strong>`;
+                let sectionHtml = `<div class="block"><strong>[${item.label}]</strong><div>`;
                 for (let rowIndex = 0; rowIndex < rowCount; rowIndex++) {
                     const chordRow = chordRows[rowIndex] || primaryRows[rowIndex] || '';
                     const secondaryRow = secondaryRows[rowIndex] || '';
                     sectionHtml += `<div class="bilingual-section"><div>${chordRow}</div><div>${secondaryRow}</div></div>`;
                 }
-                lyricsHtml += sectionHtml + '</div>';
+                lyricsHtml += sectionHtml + '</div></div>';
             } else {
                 chordStr = chordStr.replace(/\r?\n/g, '<br/>');
-                lyricsHtml += `<div class="block"><strong>[${item.label}]</strong><br/>${chordStr}</div>`;
+                lyricsHtml += `<div class="block"><strong>[${item.label}]</strong><div>${chordStr}</div></div>`;
             }
         }
         
