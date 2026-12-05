@@ -5,6 +5,7 @@
 {% block extra_css %}
 <meta name="viewport" content="width=device-width, initial-scale=1" charset="utf-8">
 <link rel="stylesheet" href="/static/css/worship-shared.css">
+<link rel="stylesheet" href="/static/css/chord_lyrics.css">
 <style>
 .reference {
     padding: 0.5em;
@@ -14,19 +15,8 @@
     gap: 8px;
 }
 
-span.chunk {
-    position:relative;
-}
-
-span.chunk:before {
-    font-size: 0.65em;
-    content:attr(data-chord);
-    position:absolute;
-    top:-1.5em;
-}
-
 .song_chord {
-    line-height: 200%;
+    line-height: 2.2;
 }
 
 .song.bilingual {
@@ -53,24 +43,18 @@ span.chunk:before {
     grid-template-columns: minmax(0, 1fr);
 }
 
-.song_container {
+.song_and_notes_container {
     display: flex;
     width: 100%;
     align-items: center;
 }
 
-.song_block {
+.song_lyrics_container {
     text-align: center;
     background-color: #e0e0e0;
     width: 50%;
     position: relative;
     color: #000;
-}
-
-.song_block > span {
-    position: absolute;
-    top: 5px;
-    left: 5px;
 }
 
 .notes {
@@ -139,11 +123,11 @@ h3 {
 }
 
 @media (max-width: 768px) {
-    .song_container {
+    .song_and_notes_container {
         flex-direction: column;
     }
     
-    .song_block, .notes {
+    .song_lyrics_container, .notes {
         width: 100%;
         margin-bottom: 10px;
     }
@@ -181,6 +165,7 @@ h3 {
 {% block extra_js %}
 <script src="/static/js/config.js"></script>
 <script src="/static/js/bible.js"></script>
+<script src="/static/js/chord_lyrics.js"></script>
 <script>
     // --- DATA INITIALIZATION ---
     const sharp = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
@@ -391,7 +376,7 @@ h3 {
                 }
             }
 
-            contentHtml += `<div><span><strong>[${item.label}]</strong></span>`;
+            contentHtml += `<div class="block"><strong>[${item.label}]</strong>`;
             if (showBilingual) {
                 const originLines = originContent.split(/\r?\n/);
                 const regionLines = regionText.split(/\r?\n/);
@@ -409,7 +394,7 @@ h3 {
                 const songClass = showChords ? 'song_chord' : 'song';
                 contentHtml += `<div class="${songClass}">${originContent.replace(/\r?\n/g, '<br/>')}</div>`;
             }
-            contentHtml += `</div><br/>`;
+            contentHtml += '</div>';
         }
         return contentHtml;
     }
@@ -533,8 +518,8 @@ h3 {
                             ${sequenceDisplay}
                             ${getMediaLinksHtml(item)}
                         </div>
-                        <div class="song_container">
-                            <div class="song_block">${renderSongContent(item)}</div>
+                        <div class="song_and_notes_container">
+                            <div class="song_lyrics_container">${renderSongContent(item)}</div>
                             <div class="notes">${(item.notes || '').replace(/\n/g, '<br/>')}</div>
                         </div>
                     </div><br/>`;
@@ -542,6 +527,7 @@ h3 {
             }
         }
         document.getElementById('worship').innerHTML = finalHtml;
+        adjustChordSpacing(document.getElementById('worship'));
     }
 
     // console.log(tab)
