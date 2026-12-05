@@ -13,6 +13,26 @@
     td.people {
         cursor: pointer;
     }
+
+    /* Stop the input from stretching table columns when clicked */
+    input.people_list {
+        width: 100%;
+        box-sizing: border-box;
+        font: inherit;
+        padding: 1px 4px;
+        margin: 0;
+    }
+
+    /* Constrain dropdown height & keep alignment clean */
+    .ui-autocomplete {
+        max-height: 180px;
+        overflow-y: auto;
+        overflow-x: hidden;
+        overscroll-behavior: contain;
+        box-sizing: border-box;
+        z-index: 9999;
+    }
+
 </style>
 {% endblock %}
 
@@ -83,25 +103,44 @@
         check_page();
     });
 
-    $(document).on('click', 'td.people', function(e) {
-        cell = e.target._DT_CellIndex;
-        console.log('cell clicked', cell);
-        $(this).removeClass('people');
-        if(people.length==0) {
+        $(document).on('click', 'td.people', function(e) {
+        // Use currentTarget so clicking child elements still gets the <td>
+        let td = e.currentTarget;
+        let cell = td._DT_CellIndex;
+        let cellWidth = $(td).outerWidth();
+
+        $(td).removeClass('people');
+        if (people.length == 0) {
             get_people();
         }
-        name_list = people.map(o=>o[2]?o[2]+o[3]:o[1]+o[3]);
-        $sel = document.createElement("input");
-        $sel.setAttribute('class', 'people_list');
-        $sel.setAttribute('value', table.cell(this).data());
-        table.cell(cell.row, cell.column).data($sel.outerHTML);
-        $(".people_list").autocomplete({
-            source: name_list,
-            minLength: 0
-        }).autocomplete("search", "");
-        $(".people_list").focus();
+        let name_list = people.map(o => o[2] ? o[2] + o[3] : o[1] + o[3]);
 
+        // Lock cell width before inserting input so DataTables doesn't resize columns
+        $(td).css('width', cellWidth + 'px');
+
+        let $sel = document.createElement("input");
+        $sel.setAttribute('class', 'people_list');
+        $sel.setAttribute('value', table.cell(td).data());
+        table.cell(cell.row, cell.column).data($sel.outerHTML);
+
+        let $input = $(td).find('.people_list');
+        $input.autocomplete({
+            source: name_list,
+            minLength: 0,
+            position: {
+                my: "left top",
+                at: "left bottom",
+                collision: "flipfit" // Flips upward automatically near bottom of viewport
+            },
+            open: function() {
+                // Keep dropdown width aligned with the cell/input
+                $(this).autocomplete("widget").css("width", $input.outerWidth() + "px");
+            }
+        }).autocomplete("search", "");
+
+        $input.focus();
     });
+
 
     $(document).on('blur', '.people_list', function(e) {
         parent = $(e.target).parent();
