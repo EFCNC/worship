@@ -259,12 +259,16 @@ def get_team_present(id):
     return team
 
 
-def get_teams(id=None):
+def get_teams(id=None, group_ids=None):
     if id:
         sql = 'select t.user_id, t.name, t.name_2, title, group_concat(g.name) from team t left join team_groups tg on t.user_id = tg.user_id left join groups g on tg.group_id = g.group_id where t.user_id = ? group by t.user_id'
         result = dB.run_para(sql, [id])
     else:
-        sql = 'select t.user_id, t.name, t.name_2, title, group_concat(g.name) from team t left join team_groups tg on t.user_id = tg.user_id left join groups g on tg.group_id = g.group_id group by t.user_id'
+        sql = 'select t.user_id, t.name, t.name_2, title, group_concat(g.name) from team t left join team_groups tg on t.user_id = tg.user_id left join groups g on tg.group_id = g.group_id'
+
+        if group_ids:
+            sql += ' where g.group_id in ({})'.format(group_ids)
+        sql += ' group by t.user_id'
         result = dB.run(sql)
     team = []
     for r in result:
@@ -304,19 +308,21 @@ def delete_team(id):
     sql = 'delete from team where user_id=?'
     dB.run_para(sql, id)
 
-
-def add_calendar(date):
-    worship_id = get_worship_id(date)[0]
+def add_calendar(date, year, content=None):
+    worship_id = get_worship_id(date)
+    if not worship_id:
+        return "", "No Worship id found for provided date {}. Possibly the worship week is not created yet.".format(date), None, 400
+    worship_id = worship_id[0]
     sql = 'insert into calendar(date, worship_id, item_id, content) values'
     for x in range(1, 12):
-        sql += "('{}', {}, {}, ''),".format(date, worship_id, x)
+        if content:
+            sql += "('{}', {}, {}, '{}'),".format(date, worship_id, x, content[x])
+        else:
+            sql += "('{}', {}, {}, ''),".format(date, worship_id, x)
     sql = sql[:-1]
     dB.run(sql)
-    now = datetime.now()
-    year = now.year
-    col, cal = get_calendar(str(year))
-    col1, cal1 = get_calendar(str(year+1))
-    return col, cal+cal1
+    col, cal, years = get_calendar(str(year))
+    return col, cal, years, 200
 
 def update_calendar(id, date, name):
     sql = 'select * from calendar where date = ? and item_id = ?'
@@ -329,9 +335,9 @@ def update_calendar(id, date, name):
         sql = 'insert into calendar(item_id, date, worship_id, content) values(?, ?, ?, ?)'
         dB.insert(sql, [id, date, worship_id, name])
 
-    now = datetime.now()
-    year = str(now.year)
-    return get_calendar(year)
+    year = datetime.strptime(date, "%Y-%m-%d").year
+    column, calendar, years = get_calendar(year)
+    return column, calendar, years, 200
 
 
 def get_calendar(year=None):
@@ -356,7 +362,10 @@ def get_calendar(year=None):
         temp[r[0]] = r[2]
     calendar.append(temp)
 
-    return column, calendar
+    sql = "SELECT distinct strftime('%Y', scheduled_date) FROM worship"
+    result = dB.run(sql)
+    years = [x[0] for x in result]
+    return column, calendar, years
 
 
 def list_instrument(exclude=None):
@@ -1017,8 +1026,10 @@ def get_worship_dates(year=None):
 
 def get_worship_id(date):
     sql = "select worship_id from worship where scheduled_date = ?"
-    r = dB.run_para(sql, date)[0]
-    return r
+    r = dB.run_para(sql, date)
+    if r:
+        return r[0]
+    return None
 
 def get_worship_songs(id, slides=None):
     sql = "select s.title, s.author, s.lang, s.song_key, s.sequence, s.bible_verse, s.lyricist, s.book, s.copyright, s.ccli, s.content, (select group_concat(link, '||') from media m where m.song_id=s.song_id and m_type='video') as video, (select group_concat(link, '||') from media m where m.song_id=s.song_id and m_type='score') as score, w.scheduled_date as date, se.song_id as id, se.transpose as transpose, se.sequence alt_sequence, se.notes as notes, se.bible, se.version, se.rowid, se.type, (select group_concat(abc, ';;;') from media m where m.song_id=s.song_id and m_type='abc') as abc from presentation se left join songs s on s.song_id = se.song_id  inner join worship w on w.scheduled_date = se.scheduled_date where se.worship_id = ? order by se.song_order"

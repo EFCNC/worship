@@ -499,13 +499,12 @@ def admin_people():
 
 @app.route("/admin/calendar")
 def admin_calendar():
-	now = datetime.now()
-	year = now.year
-	column, calendar = Utils.get_calendar(str(year))
-	# Include the year after
-	column1, calendar1 = Utils.get_calendar(str(year+1))
-	calendar += calendar1
-	return render_template('admin/calendar.html', column=column, calendar=calendar)
+	year = request.args.get('year', None)
+	if not year:
+		now = datetime.now()
+		year = now.year
+	column, calendar, years = Utils.get_calendar(str(year))
+	return render_template('admin/calendar.html', column=column, calendar=calendar, years=[year, years])
 
 @app.route("/admin/report/<id>")
 def admin_report(id):
