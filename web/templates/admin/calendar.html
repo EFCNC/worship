@@ -10,6 +10,9 @@
         font-weight: bold;
 		font-size: 14px;
 	}
+    td.people {
+        cursor: pointer;
+    }
 </style>
 {% endblock %}
 
@@ -17,7 +20,7 @@
 <body>
 <table id="calendar" class="display compact cell-border">
 </table>
-<p><button id="addRow">Add New Week</button></p>
+<p id="add_new_week" style="display:none"><button id="addRow">Add New Week</button>&nbsp;<button id="addRow1">Copy Last Week</button></p>
 </body>
 
 {% endblock %}
@@ -28,13 +31,25 @@
 <script>
     let calendar = {{ calendar|safe }};
     let column = {{ column|safe }};
+    let years = {{ years|safe }};
+    let column_list = Array.from({ length: column.length-1 }, (_, i) => i + 1);
+    let this_year = years[0];
+    let people = [];
+
+    if (calendar.length == 1 && calendar[0].length == 0) {
+        calendar = [Array(column.length).fill('')];
+    }
+
+    var title = '<b>' + this_year + ' EFCNC Master Calendar</b>&nbsp;&nbsp;';
+    y_links = years[1].filter(o=> o!= this_year).map(o=> o.replaceAll(o, '<a href="?year=' + o + '">' + o + '</a>'));
+    title += '[' + y_links.join('|') + ']';
 
     let table = new DataTable('#calendar', {
         layout: {
             topStart:{
             div: {
                 className: 'layout-start',
-                text: 'EFCNC Master Calendar'
+                html: title
             }
         }
             },
@@ -50,63 +65,153 @@
                     d1 = new Date();
                     d2 = new Date(rowData[0].replace('-', '/'));
                     if (d2 > d1) {
-                        $(td).attr('contenteditable', 'true');
+                        $(td).attr('class', 'people');
                     }
                     $(td).attr('init-data', cellData);
                     $(td).attr('init-date', rowData[0]);
                     $(td).attr('init-id', col);
-                },
-                targets: "_all"
-            }
+                    },
+                    targets: column_list
+                }
         ],
         "bLengthChange": false,
         "pageLength": 26
     });
 
-    $(document).on('blur', '[contenteditable]', function() {
-        id = $(this).attr('init-id');
-        date = $(this).attr('init-date');
-        init_val = $(this).attr('init-data');
-        val = $(this).text();
+    table.ready(function() {
+        get_people();
+        check_page();
+    });
+
+    $(document).on('click', 'td.people', function(e) {
+        cell = e.target._DT_CellIndex;
+        console.log('cell clicked', cell);
+        $(this).removeClass('people');
+        if(people.length==0) {
+            get_people();
+        }
+        name_list = people.map(o=>o[2]?o[2]+o[3]:o[1]+o[3]);
+        $sel = document.createElement("input");
+        $sel.setAttribute('class', 'people_list');
+        $sel.setAttribute('value', table.cell(this).data());
+        table.cell(cell.row, cell.column).data($sel.outerHTML);
+        $(".people_list").autocomplete({
+            source: name_list,
+            minLength: 0
+        }).autocomplete("search", "");
+        $(".people_list").focus();
+
+    });
+
+    $(document).on('blur', '.people_list', function(e) {
+        parent = $(e.target).parent();
+        cell = parent[0]._DT_CellIndex;
+        parent.addClass('people');
+        init_val = parent.attr('init-data');
+        val = e.target.value;
+        date = parent.attr('init-date');
+        id = parent.attr('init-id');
+        init_val = parent.attr('init-data');
+        val = e.target.value;
         if(val != init_val) {
-            //if (confirm('Change the content from "' + init_val + '" to "' + val + '"?')) {
-                data = {'date': date, 'name': val};
-                url = API_URL + 'calendar/' + id;
-                $('#loading').show();
-                $.ajax({
-                    type: "post",
-                    url: url,
-	                data: JSON.stringify(data),
-                    contentType: "application/json",
-                    dataType: 'json',
-                    complete: function(response) {
-          	            if(response.status==200) {
-                            table.clear().rows.add(response.responseJSON).draw();
-                        }
-                        $('#loading').hide();
+            data = {'date': date, 'name': val};
+            url = API_URL + 'calendar/' + id;
+            $('#loading').show();
+            $.ajax({
+                type: "post",
+                url: url,
+	            data: JSON.stringify(data),
+                contentType: "application/json",
+                dataType: 'json',
+                complete: function(response) {
+          	        if(response.status==200) {
+                        table.clear().rows.add(response.responseJSON).draw();
                     }
-                });
-            //}
+                    check_page();
+                    $('#loading').hide();
+                }
+            });
+        }
+        else {
+            table.cell(cell.row, cell.column).data(init_val);
         }
     });
 
-    document.querySelector('#addRow').addEventListener('click', addNewRow);
-    function addNewRow() {
+    $('#addRow').click(function() {
+        addNewRow();
+    });
+
+    $('#addRow1').click(function() {
+        addNewRow(true);
+    });
+
+    function get_people() {
+        url = API_URL + 'people?ids=4,6,7,8,9,11,12,13';
+        $.ajax({
+            type: "get",
+            url: url,
+            contentType: "application/json",
+            dataType: 'json',
+            complete: function(response) {
+                if(response.status==200) {
+                    people = response.responseJSON;
+                }
+            }
+        });
+    }
+
+    function check_page() {
+        info = table.page.info();
+        if (info.pages > 0) {
+            table.page(info.pages - 1).draw('page');
+            check_last_week();
+        }
+    }
+
+    function check_last_week(d) {
+        var last_row = table.row( ':last' ).data();
+        if(last_row[0]) {
+            let d = new Date(last_row[0].replace('-', '/'));
+            const endOfYear = new Date(this_year, 11, 31);
+            const msPerDay = 1000 * 60 * 60 * 24;
+            gap = Math.ceil((endOfYear - d) / msPerDay);
+            // Only show button If the last row is not the last Sunday of the year
+            if(gap>=7) {
+                $('#add_new_week').show();
+            }
+        }
+    }
+
+    function addNewRow(copy) {
         $('#loading').show();
         var last_row = table.row( ':last' ).data();
-        let d = new Date(last_row[0].replace('-', '/'));
-        d.setDate(d.getDate() + 7)
-        var nextWeek = d.toLocaleDateString('en-CA');
+        if(!last_row[0]) {
+            let d = new Date(last_row[0].replace('-', '/'));
+            d.setDate(d.getDate() + (7 - d.getDay()) % 7);
+            var nextWeek = d.toLocaleDateString('en-CA');
+        }
+        else {
+            let d = new Date(last_row[0].replace('-', '/'));
+            d.setDate(d.getDate() + 7)
+            var nextWeek = d.toLocaleDateString('en-CA');
+        }
         url = API_URL + 'calendar/0';
+        content = {};
+        if(copy) {
+            content = last_row;
+        }
         $.ajax({
             type: "put",
             url: url,
-	        data: JSON.stringify({'date':nextWeek}),
+	        data: JSON.stringify({'date':nextWeek, 'year': this_year, 'content': content}),
             contentType: "application/json",
             dataType: 'json',
             complete: function(response) {
           	    if(response.status==200) {
                     table.clear().rows.add(response.responseJSON).draw();
+                }
+                else {
+                    alert(response.responseText);
                 }
                 $('#loading').hide();
             }
