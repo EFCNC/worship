@@ -362,7 +362,7 @@ def get_calendar(year=None):
         temp[r[0]] = r[2]
     calendar.append(temp)
 
-    sql = "SELECT distinct strftime('%Y', date) FROM calendar"
+    sql = "SELECT distinct strftime('%Y', scheduled_date) FROM worship"
     result = dB.run(sql)
     years = [x[0] for x in result]
     return column, calendar, years

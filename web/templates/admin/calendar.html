@@ -20,7 +20,7 @@
 <body>
 <table id="calendar" class="display compact cell-border">
 </table>
-<p id="add_new_week" style="display:none"><button id="addRow">Add New Week</button>&nbsp;<button id="addRow1">Copy Last Week</button></p>
+<p id="add_new_week"><button id="addRow">Add New Week</button>&nbsp;<button id="addRow1">Copy Last Week</button></p>
 </body>
 
 {% endblock %}
@@ -42,7 +42,7 @@
 
     var title = '<b>' + this_year + ' EFCNC Master Calendar</b>&nbsp;&nbsp;';
     y_links = years[1].filter(o=> o!= this_year).map(o=> o.replaceAll(o, '<a href="?year=' + o + '">' + o + '</a>'));
-    title += '[' + y_links.join('|') + ']';
+    title += '[' + y_links.join(' | ') + ']';
 
     let table = new DataTable('#calendar', {
         layout: {
@@ -179,6 +179,9 @@
             if(gap>=7) {
                 $('#add_new_week').show();
             }
+            else {
+                $('#add_new_week').hide();
+            }
         }
     }
 
@@ -186,7 +189,7 @@
         $('#loading').show();
         var last_row = table.row( ':last' ).data();
         if(!last_row[0]) {
-            let d = new Date(last_row[0].replace('-', '/'));
+            let d = new Date(this_year, 0, 1);
             d.setDate(d.getDate() + (7 - d.getDay()) % 7);
             var nextWeek = d.toLocaleDateString('en-CA');
         }
@@ -200,6 +203,7 @@
         if(copy) {
             content = last_row;
         }
+        console.log(this_year, nextWeek)
         $.ajax({
             type: "put",
             url: url,
