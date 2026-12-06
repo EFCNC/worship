@@ -989,7 +989,7 @@
         $(document).ready(function() {
 		set_admin_navigation_mode('edit', false);
 		load_slides();    // Populate the deck before Reveal binds its controls
-		Reveal.initialize({
+		Reveal.initialize(presentation_reveal_options({
 	    		embedded: true,
 	    		loop: true,
 	    		hash: false,
@@ -997,7 +997,7 @@
 			    slideNumber: true,
 			    navigationMode: "default",
 			    progress: false
-		});
+		}));
 
              // init slider for brightness control
              var handle = $( "#custom-handle" );

@@ -265,7 +265,7 @@ def _preserve_slide_order(generated_slides, previous_slides):
 def create_json(id, worship=None):
     root = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), 'files')
     if not worship:
-        songs = Utils.get_worship_songs1(id)
+        songs = Utils.get_worship_songs(id, True)
         if not songs:
             songs = []
             worship_date = Utils.get_worship_date(id)[0]
@@ -523,9 +523,24 @@ def migrate_song_languages():
         with connection:
             cursor = connection.cursor()
             rows = cursor.execute('select song_id, lang, lang_2 from songs').fetchall()
-            updates = [(merge_song_languages(lang, lang_2), song_id)
-                       for song_id, lang, lang_2 in rows]
-            cursor.executemany('update songs set lang=? where song_id=?', updates)
+            merged_languages = {
+                song_id: merge_song_languages(lang, lang_2)
+                for song_id, lang, lang_2 in rows
+            }
+            cursor.executemany(
+                'update songs set lang=? where song_id=?',
+                [(merged_languages[song_id], song_id) for song_id in merged_languages],
+            )
+            presentation_rows = cursor.execute(
+                "select rowid, song_id, version from presentation "
+                "where type='song' and (version is null or trim(version)='')"
+            ).fetchall()
+            cursor.executemany(
+                'update presentation set version=? where rowid=?',
+                [(merged_languages.get(song_id, ''), row_id)
+                 for row_id, song_id, _ in presentation_rows
+                 if song_id in merged_languages],
+            )
         return len(rows)
     finally:
         connection.close()
@@ -747,3 +762,5 @@ def convert_songs(p=0):
         songs.append({'id': r[12], 'content': json.dumps(ll), 'sequence': convert_sequence(r[5]), 'lang': r[2], 'lang_2': r[3]})
     update_table(songs)
     update_sequence()
+    if p == 1:
+        migrate_song_languages()

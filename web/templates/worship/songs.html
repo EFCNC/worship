@@ -8,6 +8,36 @@
 /* =========================================
    Core Layout & Containers
    ========================================= */
+.song-search-actions .search_container {
+    position: relative;
+    flex: 0 1 320px;
+    min-width: 0;
+    margin-left: auto;
+}
+
+.song-search-actions #keyword {
+    box-sizing: border-box;
+    width: 100%;
+    padding-right: 40px;
+}
+
+.song-search-actions #search_btn {
+    position: absolute;
+    top: 50%;
+    right: 3px;
+    padding: 6px 8px;
+    transform: translateY(-50%);
+    background: transparent;
+    color: #555;
+}
+
+.song-search-actions #search_btn:hover,
+.song-search-actions #search_btn:focus-visible {
+    transform: translateY(-50%);
+    background: transparent;
+    color: #009698;
+}
+
 #worship, #song_list {
     display: flex;
     flex-direction: column;
@@ -96,6 +126,12 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
+}
+
+#worship.is-collapsed .song-details-row,
+#worship.is-collapsed .language-priority-widget,
+#worship.is-collapsed .song-notes-row {
+    display: none !important;
 }
 
 /* .song-title {
@@ -481,7 +517,9 @@
 }
 .song-tab:hover { background: none; transform: none; }
 
-#middle_content:empty::before, #right_content:empty::before { content: "No songs to show."; display: block; padding: 20px; color: #666; font-style: italic; text-align: center; }
+#middle_content:empty::before, #right_content:empty::before { content: "Search for a song."; display: block; padding: 20px; color: #666; font-style: italic; text-align: center; }
+#song_list[data-searched="true"] #middle_content:empty::before,
+#song_list[data-searched="true"] #right_content:empty::before { content: "No songs to show."; }
 
 @media (max-width: 768px) {
     .song-tab { pointer-events: auto; cursor: pointer; }
@@ -535,26 +573,29 @@
 {% block content %}
 <div class="custom-loader" style="display:none"></div>
 <h3><span class="arrow left" name="-1">&lt;</span> {{ w.date }} <span class="arrow right" name="1">&gt;</span></h3>
-<!-- Container of worship songs -->
+
+<!-- Container of sermon info -->
 <div id="sermon-data_card" class="app-card"></div>
-
-<div class="action_btn_container">
-    <div class="search_container">
-        <input id="keyword" type="text" placeholder="Search songs..."">
-        <button id="search_btn">Search</button>
-    </div>
-    <button id="add_new_song_btn">Add New Song</button>
-    <button class="save_btn" style="display: none;">Save</button>
-    <button class="reset_btn" style="display: none;">Reset</button>
-    </div>
     
- <!-- sortable songs -->
-<div id="worship" class="app-card"></div>
-
 <div class="action_btn_container">
+    <button class="collapse_btn">Collapse All</button>
+    <button id="add_new_song_btn">Add New Song</button>
     <button class="save_btn" style="display: none;">Save</button>
     <!--<button class="export_btn" onclick="javascript:export_file({{ id }})">Export</button>-->
     <button class="reset_btn" style="display: none;">Reset</button>
+</div>
+
+ <!-- sortable songs -->
+
+<div id="worship" class="app-card"></div>
+
+<div class="action_btn_container song-search-actions">
+    <button class="save_btn" style="display: none;">Save</button>
+    <button class="reset_btn" style="display: none;">Reset</button>
+    <div class="search_container">
+        <input id="keyword" type="text" placeholder="Search songs..." aria-label="Search songs">
+        <button id="search_btn" type="button" aria-label="Search" title="Search"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i></button>
+    </div>
 </div>
 
 <div id="song_list" class="app-card" data-tab="left">
@@ -578,7 +619,9 @@
     ================================== */
     // Store worship set into object
     let songs = {{ songs|tojson|safe }};
+    let nextSongCardId = 0;
     songs.forEach(song => {
+        song._cardId = nextSongCardId++;
         if (song.type === 'song') song.language_version_order = get_language_version_order(song);
     });
     let songs_temp = JSON.parse(JSON.stringify(songs));
@@ -692,8 +735,9 @@
     });
 
     $(document).on('input', 'textarea[name="song_notes"]', function() {
-        let index = $(this).data('index');
-        songs_temp[index].notes = $(this).val();
+        let cardId = $(this).data('card-id');
+        let song = songs_temp.find(item => item._cardId == cardId);
+        if (song) song.notes = $(this).val();
         checkActionButtons();
     });
     
@@ -759,6 +803,11 @@
     /* =========================================================
        Action Buttons (Save & Reset)
        ========================================================= */
+    $(document).on('click', '.collapse_btn', function() {
+        const isCollapsed = $('#worship').toggleClass('is-collapsed').hasClass('is-collapsed');
+        $(this).text(isCollapsed ? 'Expand All' : 'Collapse All');
+    });
+
     $(document).on('click', '.save_btn', function() {
         let notesChanged = worship_notes_temp !== (worship_data.notes || '');
         let songsChanged = songs_have_changes();
@@ -811,16 +860,16 @@
 
     function songs_have_changes() {
         let currentOrder = $('#songs').data('ui-sortable')
-            ? $('#songs').sortable('toArray', {attribute: 'name'})
-            : songs.map(item => String(item.id));
-        let originalOrder = songs.map(item => String(item.id));
+            ? $('#songs').sortable('toArray', {attribute: 'data-card-id'})
+            : songs.map(item => String(item._cardId));
+        let originalOrder = songs.map(item => String(item._cardId));
 
         if (JSON.stringify(currentOrder) !== JSON.stringify(originalOrder) || songs.length !== songs_temp.length) {
             return true;
         }
 
         return songs.some(function(song) {
-            let tempSong = songs_temp.find(s => s.id === song.id);
+            let tempSong = songs_temp.find(s => s._cardId === song._cardId);
             return !tempSong ||
                 (parseInt(song.transpose) || 0) !== (parseInt(tempSong.transpose) || 0) ||
                 song.notes != tempSong.notes ||
@@ -846,15 +895,15 @@
         const order = $activeList.children('[data-lang]').map(function() {
             return $(this).data('lang');
         }).get();
-        const songId = String($widget.data('song-id'));
-        const song = songs_temp.find(item => String(item.id) === songId);
+        const cardId = String($widget.data('card-id'));
+        const song = songs_temp.find(item => String(item._cardId) === cardId);
         if (song) {
             song.language_version_order = order;
-            const $sequence = $('#sequence_' + songId);
+            const $sequence = $('#sequence_' + cardId);
             const currentLanguage = $sequence.attr('data-current-language');
             const displayLanguage = order.includes(currentLanguage) ? currentLanguage : order[0];
             render_song_sequence_language(song, displayLanguage);
-            $('#songs li[name="' + songId + '"] .btn-lang-swap').toggle(order.length > 1);
+            $('#songs li[data-card-id="' + cardId + '"] .btn-lang-swap').toggle(order.length > 1);
         }
 
         $activeList.children('.language-priority-item').each(function(index) {
@@ -936,15 +985,15 @@
             console.log('content changed');
             content = JSON.parse(JSON.stringify(songs_temp));
         }
-        if(JSON.stringify(order) != JSON.stringify(songs.map(item=>String(item.id)))) {
+        if(JSON.stringify(order) != JSON.stringify(songs.map(item=>String(item._cardId)))) {
             console.log('order changed')
-            for (let id of order) {
+            for (let cardId of order) {
                 let entry;
                 if (content.length>0) {
-                    entry = content.find(o => o.id == id)
+                    entry = content.find(o => o._cardId == cardId)
                 }
                 else {
-                    entry = songs_temp.find(o => o.id == id)
+                    entry = songs_temp.find(o => o._cardId == cardId)
                 }
                 temp.push(entry)
             }
@@ -961,7 +1010,7 @@
         Leaving the if else just in case
     */
     function save(id) {
-        let temp = is_changed($('#songs').sortable('toArray', {attribute: 'name'}), $('#lyrics').sortable('toArray', {attribute: 'name'}))
+        let temp = is_changed($('#songs').sortable('toArray', {attribute: 'data-card-id'}), $('#lyrics').sortable('toArray', {attribute: 'name'}))
         if (temp) {
             let changed = temp.map((item, i)=> ({
                 'song_order': i+1,
@@ -987,11 +1036,11 @@
             	        alert("Worship Arrangement Saved!");
 
                         // Rebuild the 'songs' baseline to match the newly saved state!
-                        let newOrder = $('#songs').sortable('toArray', {attribute: 'name'});
+                        let newOrder = $('#songs').sortable('toArray', {attribute: 'data-card-id'});
                         let newBaseline = [];
                         
-                        for (let currentId of newOrder) {
-                            let songData = songs_temp.find(s => s.id == currentId);
+                        for (let cardId of newOrder) {
+                            let songData = songs_temp.find(s => s._cardId == cardId);
                             if (songData) {
                                 newBaseline.push(songData);
                             }
@@ -1107,12 +1156,12 @@
     // When the Key is changed
     $(document).on('change', '.key', function () {
         let transposeVal = keys.indexOf(this.value) - keys.indexOf($(this).attr('init'));
-        let id = $(this).closest('li').attr('name');
+        let cardId = $(this).closest('li').attr('data-card-id');
         
         $(this).attr('name', transposeVal); 
         
         for (let song of songs_temp) {
-            if (song.id == id) {
+            if (song._cardId == cardId) {
                 song.transpose = transposeVal;
                 break;
             }
@@ -1229,14 +1278,14 @@
             }
         });
         
-        // Extract song ID from the ul id (e.g., "sequence_123" -> "123")
-        let songId = listId.split('_')[1];
+        // Extract the card ID from the ul id (e.g., "sequence_123" -> "123")
+        let cardId = listId.slice('sequence_'.length);
         let sequenceStr = ids.join(',');
         
-        $('#song-' + songId + '_alt').html(sequenceStr);
+        $('#song-' + cardId + '_alt').html(sequenceStr);
         
         for (let song of songs_temp) {
-            if (song.id == songId) {
+            if (song._cardId == cardId) {
             song.alt_sequence = sequenceStr;
             break;
             }
@@ -1261,9 +1310,9 @@
     
     // Remove song from song set, when click save song_set table will be updated
     $(document).on('click', '.remove_btn', function() {
-        let id = $(this).closest('li').attr('name');
+        let cardId = $(this).closest('li').attr('data-card-id');
         for (i in songs_temp) {
-            if (songs_temp[i].id == id) {
+            if (songs_temp[i]._cardId == cardId) {
                 songs_temp.splice(i,1);
                 break;
             }
@@ -1319,6 +1368,7 @@
 
             $("#right_content").html(left);
             $("#middle_content").html(right);
+            $("#song_list").attr("data-searched", "true");
             $("#song_list").show();
             showSongTab('middle');
             $('html,body').animate({scrollTop: $("#song_list").offset().top - headerOffset}, 'slow');
@@ -1336,8 +1386,10 @@
     });
 
     // Add this helper function outside your click handler
-    function scrollToTarget(id) {
-        let $target = $('#worship li[name="' + id + '"]');
+    function scrollToTarget(id, cardId) {
+        let $target = cardId === undefined
+            ? $('#worship li[name="' + id + '"]')
+            : $('#worship li[data-card-id="' + cardId + '"]');
         if ($target.length === 0) $target = $('#worship li').last();
         let $scrollTarget = $target.length > 0 ? $target : $('#worship');
         
@@ -1382,9 +1434,9 @@
             lang = $(this).attr('lang');
 
             // Scroll first, then execute render
-            scrollToTarget(id).done(() => {
+            //scrollToTarget(id).done(() => {
                 render_song(id, db, lang, 1).always(stopLoading);
-            });
+            //});
 
         }
         // When songs in current dB is clicked, add it to panel
@@ -1400,11 +1452,12 @@
                 data['date'] = worship_data.date;
                 data.language_version_order = get_language_version_order(data);
                 data.alt_sequence = data.sequence;
+                data._cardId = nextSongCardId++;
                 songs_temp.push(data);
                 
                 $.when(add_song_to_worship(worship)).then(function() {
                     // DOM is updated, now scroll to the new item
-                    scrollToTarget(id).done(() => {
+                    scrollToTarget(id, data._cardId).done(() => {
                         init();
                         checkActionButtons();
                         stopLoading();

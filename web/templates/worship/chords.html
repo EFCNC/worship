@@ -4,42 +4,37 @@
 
 {% block extra_css %}
 <link href="/static/css/presentation.css" rel="stylesheet">
+<link href="/static/css/chord_lyrics.css" rel="stylesheet">
 <style>
-  span.chunk {
-    position: relative;
-  }
-
-  span.chunk:before {
-    font-size: 0.65em;
-    content: attr(data-chord);
-    position: absolute;
-    top: -1.8em;
-  }
-
-  #sheet {
+  #song_lyrics_container {
     font-size: 1.25em;
-    line-height: 200%;
-    width: 100%;
+    line-height: 2.2;
+    text-align: center;
   }
 
-    .bilingual-section {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 16px;
-        align-items: start;
-    }
+  .bilingual-section {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    align-items: start;
+  }
 
-    .bilingual-section > div {
-        min-width: 0;
-    }
+  .bilingual-section > div {
+    min-width: 0;
+  }
 
   /* Flexbox Layout Styles */
   #container {
     display: flex;
     flex-direction: column;
     align-items: center;
+    gap: 10px;
     max-width: 900px;
     margin: 0 auto;
+  }
+
+  #song_selector_container {
+    display: flex;
   }
 
   #control_panel_container {
@@ -47,37 +42,43 @@
     align-items: center;
     justify-content: center;
     gap: 10px;
-    margin-bottom: 20px;
     flex-wrap: wrap;
   }
 
-    #control_panel_container button[aria-pressed="true"] {
-        background-color: #087f68;
-    }
+  #transpose_select_container {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  #control_panel_container button[aria-pressed="true"] {
+    background-color: #087f68;
+  }
 
   /* Center the dropdown text */
   #transpose_select {
-    text-align-last:center;
-    min-width: 80px; 
+    text-align-last: center;
+    min-width: 80px;
   }
 </style>
 {% endblock %}
 
 {% block content %}
 <div id="container">
-  <div id="song_title" style="margin-bottom: 10px;"></div>
+  <div id="song_selector_container"></div>
   
   <div id="control_panel_container">
-    <div id="transpose_select_container" style="display: flex; align-items: center; gap: 5px;"></div>
-        <button id="sequence_toggle" type="button">Show Full Sequence</button>
-        <button id="bilingual_toggle" type="button" aria-pressed="false">Bilingual</button>
+    <div id="transpose_select_container"></div>
+    <button id="sequence_toggle" type="button">Show Full Sequence</button>
+    <button id="bilingual_toggle" type="button" aria-pressed="false">Bilingual</button>
   </div>
   
-  <div style="text-align:center" id="sheet"></div>
+  <div id="song_lyrics_container" class="song_lyrics_container"></div>
 </div>
 {% endblock %}
 
 {% block extra_js %}
+<script src="/static/js/chord_lyrics.js"></script>
 <script>
     // --- DATA INITIALIZATION ---
     const sharp = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
@@ -115,7 +116,7 @@
         }).join('/');
     }
 
-    function load_sheet(ii, targetKey) {
+    function load_song_lyrics(ii, targetKey) {
         const data = chords[ii];
         
         // Determine if we should use sharps or flats based on the original key
@@ -170,7 +171,7 @@
         const sequenceItems = SongSequence.parseSequence(data.alt_sequence, primaryBlock, {
             fullSequence: isFullSequence
         });
-        let sheetHtml = '';
+        let lyricsHtml = '';
         for (const item of sequenceItems) {
             const section = SongSequence.findSection(primaryBlock, item.name);
             const secondarySection = SongSequence.findSection(secondaryBlock, item.name);
@@ -198,20 +199,21 @@
                 const primaryRows = primaryText.split(/\r?\n/);
                 const secondaryRows = secondaryText.split(/\r?\n/);
                 const rowCount = Math.max(chordRows.length, primaryRows.length, secondaryRows.length);
-                let sectionHtml = `<div class="block"><strong>[${item.label}]</strong>`;
+                let sectionHtml = `<div class="block"><strong>[${item.label}]</strong><div>`;
                 for (let rowIndex = 0; rowIndex < rowCount; rowIndex++) {
                     const chordRow = chordRows[rowIndex] || primaryRows[rowIndex] || '';
                     const secondaryRow = secondaryRows[rowIndex] || '';
                     sectionHtml += `<div class="bilingual-section"><div>${chordRow}</div><div>${secondaryRow}</div></div>`;
                 }
-                sheetHtml += sectionHtml + '</div>';
+                lyricsHtml += sectionHtml + '</div></div>';
             } else {
                 chordStr = chordStr.replace(/\r?\n/g, '<br/>');
-                sheetHtml += `<div class="block"><strong>[${item.label}]</strong><br/>${chordStr}</div>`;
+                lyricsHtml += `<div class="block"><strong>[${item.label}]</strong><div>${chordStr}</div></div>`;
             }
         }
         
-        $('#sheet').empty().html(sheetHtml).show();
+        $('#song_lyrics_container').empty().html(lyricsHtml).show();
+        adjustChordSpacing(document.getElementById('song_lyrics_container'));
     }
 
     // Helper to safely change the song index from swipe/arrows
@@ -220,8 +222,8 @@
         // Check array bounds
         if (newIndex >= 0 && newIndex < chords.length) {
             index = newIndex;
-            $('#song_list').val(index); // Keep the dropdown UI synced
-            load_sheet(index);
+            $('#song_selector').val(index); // Keep the dropdown UI synced
+            load_song_lyrics(index);
         }
     }
 
@@ -229,39 +231,39 @@
     $(document).ready(function() {
         // Form select box with song title
         if (chords.length >= 1) {
-            let songsHtml = '<select name="songs" id="song_list">';
+            let songsHtml = '<select name="songs" id="song_selector">';
             for (let s = 0; s < chords.length; s++) {
                 songsHtml += `<option value="${s}">${chords[s].title}</option>`;
             }
             songsHtml += '</select>';
             
-            $("#song_title").html(songsHtml);
-            load_sheet(0);
+            $("#song_selector_container").html(songsHtml);
+            load_song_lyrics(0);
         }
 
-        $('#song_list').change(function() {
+        $('#song_selector').change(function() {
             index = this.value;
-            load_sheet(index);
+            load_song_lyrics(index);
         });
     });
 
     $(document).on('change', '#transpose_select', function() {
         let selected_key = $(this).val();
         chords[index].saved_key_name = selected_key;
-        load_sheet(index, selected_key);
+        load_song_lyrics(index, selected_key);
     });
 
     $(document).on('click', '#sequence_toggle', function() {
         isFullSequence = !isFullSequence;
         $(this).text(isFullSequence ? 'Hide Repeated Sections' : 'Show Full Sequence');
         $(this).attr('aria-pressed', String(isFullSequence));
-        load_sheet(index);
+        load_song_lyrics(index);
     });
 
     $(document).on('click', '#bilingual_toggle', function() {
         isBilingual = !isBilingual;
         $(this).attr('aria-pressed', String(isBilingual)).toggleClass('on', isBilingual);
-        load_sheet(index);
+        load_song_lyrics(index);
     });
 
     // -1 Transpose Button
@@ -272,7 +274,7 @@
         
         let selected_key = select.options[newIndex].value;
         chords[index].saved_key_name = selected_key;
-        load_sheet(index, selected_key);
+        load_song_lyrics(index, selected_key);
     });
 
     // +1 Transpose Button
@@ -283,7 +285,7 @@
         
         let selected_key = select.options[newIndex].value;
         chords[index].saved_key_name = selected_key;
-        load_sheet(index, selected_key);
+        load_song_lyrics(index, selected_key);
     });
 
     // --- KEYBOARD & SWIPE NAVIGATION ---
