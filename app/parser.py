@@ -74,7 +74,7 @@ def parse_lyrics_for_slides(content, langs, sequence):
             lang_data = next((x for x in parsed_data if x.get('lang') == lang), {})
             temp_lang = next(
                 (x.get('lyrics', []) for x in lang_data.get('lyrics', [])
-                 if x.get('name') == name),
+                 if x.get('name', '').lower().replace('-', '') == name),
                 []
             )
             text = temp_lang[i] if i < len(temp_lang) else ''

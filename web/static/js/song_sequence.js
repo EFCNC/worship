@@ -9,7 +9,7 @@ const SongSequence = {
         { canonical: 'vamp', prefix: 'vamp', label: 'Vamp' },
         { canonical: 'intro', prefix: 'in', label: 'Intro' },
         { canonical: 'outro', prefix: 'out', label: 'Outro' },
-        { canonical: 'interlude', prefix: 'inst', label: 'Interlude' },
+        { canonical: 'interlude', prefix: 'inter', label: 'Interlude' },
         { canonical: 'instrumental', prefix: 'inst', label: 'Instrumental' }
     ],
 
