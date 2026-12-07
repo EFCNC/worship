@@ -1,0 +1,9 @@
+{% extends 'base.html' %}
+{% block page_title %}Sign in - Worship Manager{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{{ url_for('static', filename='css/auth.css') }}">{% endblock %}
+{% block content %}
+<section class="auth-card" aria-labelledby="auth-title">
+    {% block auth_content %}{% endblock %}
+    {% block guest_link %}<a class="auth-guest" href="{{ url_for('index') }}">Continue without signing in</a>{% endblock %}
+</section>
+{% endblock %}

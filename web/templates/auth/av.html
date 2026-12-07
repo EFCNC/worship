@@ -1,0 +1,20 @@
+{% extends 'auth/_layout.html' %}
+{% block auth_content %}
+<h1 id="auth-title">AV team sign-in</h1>
+<p>Use your AV username and application password.</p>
+{% if not configured %}
+<p class="auth-message" role="status">Sign-in is awaiting server setup.</p>
+{% else %}
+{% if error %}<p class="auth-error" role="alert">{{ error }}</p>{% endif %}
+<form method="post" class="auth-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="username">Username</label>
+    <input id="username" name="username" autocomplete="username" maxlength="64" required autofocus>
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" maxlength="256" required>
+    <p class="auth-hint">AV sign-in expires after 12 hours.</p>
+    <button type="submit" class="btn btn-primary">Sign in</button>
+</form>
+{% endif %}
+<div class="auth-secondary"><a href="{{ url_for('auth.login') }}">Member sign-in</a></div>
+{% endblock %}

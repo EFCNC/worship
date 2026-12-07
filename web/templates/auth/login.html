@@ -1,0 +1,19 @@
+{% extends 'auth/_layout.html' %}
+{% block auth_content %}
+<h1 id="auth-title">Welcome back</h1>
+<p>Sign in with the email address on your member account. We’ll email you a one-time code.</p>
+{% if not configured %}
+<p class="auth-message" role="status">Sign-in is awaiting server setup. You can continue browsing without signing in.</p>
+{% else %}
+{% if error %}<p class="auth-error" role="alert">{{ error }}</p>{% endif %}
+<form method="post" class="auth-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="email">Email address</label>
+    <input id="email" name="email" type="email" autocomplete="email" maxlength="254" required autofocus>
+    <label class="auth-check"><input type="checkbox" name="remember"> Remember this device for 30 days</label>
+    <p class="auth-hint">Use this option only in a browser profile you trust.</p>
+    <button type="submit" class="btn btn-primary">Send sign-in code</button>
+</form>
+{% endif %}
+<div class="auth-secondary"><a href="{{ url_for('auth.av_login') }}">AV team sign-in</a></div>
+{% endblock %}

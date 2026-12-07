@@ -1,0 +1,38 @@
+{% extends 'auth/_layout.html' %}
+{% block auth_content %}
+<h1 id="auth-title">Check your email</h1>
+<p class="auth-message" role="status">{{ message }}</p>
+<p class="auth-address">{{ email }}</p>
+{% if error %}<p id="code-error" class="auth-error" role="alert">{{ error }}</p>{% endif %}
+<form method="post" class="auth-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="code">Six-digit code</label>
+    <input id="code" class="auth-code" name="code" type="text" inputmode="numeric" pattern="[0-9]{6}"
+           autocomplete="one-time-code" maxlength="6" minlength="6" required autofocus
+           {% if error %}aria-invalid="true" aria-describedby="code-error"{% endif %}>
+    <button type="submit" class="btn btn-primary">Verify and sign in</button>
+</form>
+<form method="post" action="{{ url_for('auth.resend') }}" class="auth-secondary">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button id="resend-code" type="submit" data-remaining="{{ remaining }}" {% if remaining %}disabled{% endif %}>Send a new code</button>
+    <span id="resend-status" role="status" class="auth-hint"></span>
+</form>
+<a href="{{ url_for('auth.login') }}">Change email address</a>
+{% endblock %}
+{% block extra_js %}
+<script>
+(() => {
+    const button = document.getElementById('resend-code');
+    const deadline = Date.now() + Number(button.dataset.remaining) * 1000;
+    const status = document.getElementById('resend-status');
+    const update = () => {
+        const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+        button.disabled = remaining > 0;
+        status.textContent = remaining ? `Available in ${remaining}s` : '';
+        if (!remaining) clearInterval(timer);
+    };
+    const timer = setInterval(update, 1000);
+    update();
+})();
+</script>
+{% endblock %}

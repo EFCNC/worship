@@ -4,3 +4,7 @@ web/static/presentation/
 web/static/video
 web/static/js/config.js
 db/worship.db
+db/auth.db*
+.auth-mail/
+.auth-tests/
+.env
