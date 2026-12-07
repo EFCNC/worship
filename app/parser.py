@@ -3,6 +3,35 @@ import re
 import json
 
 
+_SONG_SEQUENCE_RULES = (
+    ('verse', 'v'),
+    ('chorus', 'c'),
+    ('bridge', 'b'),
+    ('prechorus', 'pre'),
+    ('postchorus', 'post'),
+    ('tag', 'tag'),
+    ('vamp', 'vamp'),
+    ('intro', 'in'),
+    ('outro', 'out'),
+    ('interlude', 'inter'),
+    ('instrumental', 'inst'),
+)
+
+
+def _parse_sequence_token(raw_token):
+    token = raw_token.strip().lower()
+    match = re.fullmatch(r'([a-z-]+)(\d*)', token)
+    if match:
+        prefix, number = match.groups()
+        rule = next(
+            (rule for rule in _SONG_SEQUENCE_RULES if prefix in rule),
+            None
+        )
+        if rule:
+            return rule[0], max(0, int(number) - 1) if number else 0, number
+    return token, 0, ''
+
+
 def normalize_import_sequence(sequence, verse_count=None):
     aliases = {
         'verse': 'v', 'chorus': 'c', 'bridge': 'b',
@@ -57,27 +86,26 @@ def parse_lyrics_for_slides(content, langs, sequence):
     langs = langs.split(',')
     lyrics_ = []
 
-    sequence = sequence.split(',')
-    sections = {'v': 'verse', 'pre': 'prechorus', 'c': 'chorus', 'b': 'bridge', 'tag': 'tag', 'in': 'intro', 'out': 'outro', 'post': 'postchorus', 'vamp': 'vamp', 'inter': 'interlude', 'inst': 'instrumental'}
-    for s in sequence:
-        section = re.fullmatch(r'([a-z-]+)(\d*)', s.strip(), re.IGNORECASE)
-        if not section:
+    for token in sequence.split(','):
+        token = token.strip()
+        if not token:
             continue
-
-        section_name = section[1].lower().replace('-', '')
-        name = sections.get(section_name, section_name)
-        section_number = section[2]
-        i = int(section_number) - 1 if section_number else 0
-        temp = {"name": '{}{}'.format(name, section_number)}
+        name, index, number = _parse_sequence_token(token)
+        temp = {'name': '{}{}'.format(name, number)}
+        target = name.lower().replace('-', '', 1)
 
         for lang in langs:
-            lang_data = next((x for x in parsed_data if x.get('lang') == lang), {})
-            temp_lang = next(
-                (x.get('lyrics', []) for x in lang_data.get('lyrics', [])
-                 if x.get('name', '').lower().replace('-', '') == name),
-                []
+            lang_data = next((block for block in parsed_data if block.get('lang') == lang), {})
+            section = next(
+                (
+                    section for section in lang_data.get('lyrics', [])
+                    if section.get('name')
+                    and section['name'].lower().replace('-', '', 1) == target
+                ),
+                {}
             )
-            text = temp_lang[i] if i < len(temp_lang) else ''
+            lines = section.get('lyrics', [])
+            text = lines[index] if index < len(lines) else ''
             text = re.sub(r'(\[[^]]+\])', '', text) if text else ''
             temp[lang] = text if text.strip() else ''
 
