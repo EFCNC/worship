@@ -933,12 +933,7 @@
             if (admin_navigation_mode !== 'live') {
                 return;
             }
-            socket.emit('control', {
-                'type': 'pos',
-                'value': [pos, order],
-                'from': 'admin',
-                'live_sync': true
-            });
+            send_admin_live_position();
         }
 
         function align_live_mode_to_lead() {
