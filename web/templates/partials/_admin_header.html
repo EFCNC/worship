@@ -43,7 +43,7 @@
         //     document.getElementById('main-nav').style.display = 'none';
         // }
 
-        const userCookie = $.cookie("user_name");
+        const userCookie = window.verifiedUser ? window.verifiedUser.name : null;
         const profileImg = document.getElementById('profile-img');
         const profileInitials = document.getElementById('profile-initials');
         const profileContainer = document.getElementById('profile-container');
@@ -51,9 +51,9 @@
         if (userCookie) {
             const full_english_name = userCookie.split('(')[0].trim();
             const initials = full_english_name.split(' ')
-                .map(word => word[0].toUpperCase())
+                .map(word => word ? word[0].toUpperCase() : '')
                 .join('');
-            const imgPath = `/static/img/${full_english_name}.jpg`;
+            const imgPath = `/static/img/${encodeURIComponent(full_english_name)}.jpg`;
             
             // Preload image to detect if it exists
             const preload = new Image();

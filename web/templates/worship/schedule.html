@@ -115,9 +115,9 @@ display:block;
 
 {% block extra_js %}
 <script>
-    let team = {{ team|safe }};
-    let booked = {{ booked|safe }};
-    let marked = {{ marked|safe }};
+    let team = {{ team|tojson }};
+    let booked = {{ booked|tojson }};
+    let marked = {{ marked|tojson }};
     let sunday = "{{ sunday|safe }}";
     let roles = ['', 'Lead', 'Co-lead', 'Piano']
 
@@ -129,24 +129,14 @@ display:block;
 
     const secondFunction = async () => {
         const result = await get_info();
-        if($.cookie("user_id")) {
+        if(window.verifiedUser && window.verifiedUser.kind === 'member') {
             d2 = new Date();
             $('.sunday').each(function() {
                 if ($(this).text() != 'Role') {
                     d1 = new Date($(this).text().replace('-', '/'));
                     if (d1 > d2) {
-                        if($.cookie('marked_date')) {
-                            temp = $.cookie('marked_date').split(',');
-                            if (temp.indexOf($(this).text()) >= 0) {
-                                $(this).append('<input type="checkbox" title="Uncheck to make yourself available for this week" checked/>');
-                            }
-                            else {
-                                $(this).append('<input type="checkbox" title="Check to mark yourself unavailable for this week"/>');
-                            }
-                        }
-                        else {
-                            $(this).append('<input type="checkbox" title="Click to mark yourself unavailable for this week"/>');
-                        }
+                        const isMarked = marked.some(entry => String(entry.id) === String(window.verifiedUser.id) && entry.date === $(this).text());
+                        $(this).append($('<input type="checkbox" title="Mark yourself unavailable for this week">').prop('checked', isMarked));
                     }
                 }
             });
@@ -182,20 +172,17 @@ display:block;
         }
         matched = marked.filter(obj=>{return obj.date == d}).map(obj => obj.id);
         for (x in team) {
-            let optionHTML = '';
+            const option = $('<option>').val(team[x].id)
+                .text((team[x].name || '') + ' (' + (team[x].name_2 || '') + ')');
             if (person && team[x].id == person.id) {
-                optionHTML = '<option value="' + team[x].id + '" selected value=' + team[x].id + '>' + team[x].name + ' (' + team[x].name_2 + ')</option>';
+                // Serialize the selected state when this select becomes outerHTML.
+                option.attr('selected', 'selected');
                 $select.attr('data-init', team[x].id);
             }
-            else {
-                if(matched.indexOf(team[x].id) >= 0 ) {
-                    optionHTML = '<option title="Not Available" disabled value="' + team[x].id + '" value=' + team[x].id + '>' + team[x].name + ' (' + team[x].name_2 + ')</option>';
-                }
-                else {
-                optionHTML = '<option value="' + team[x].id + '" value=' + team[x].id + '>' + team[x].name + ' (' + team[x].name_2 + ')</option>';
-                }
+            else if (matched.indexOf(team[x].id) >= 0) {
+                option.attr('title', 'Not Available').attr('disabled', 'disabled');
             }
-            $select.append(optionHTML);
+            $select.append(option);
         }
 
         // New remove button if a person is assigned and the date is in the future
@@ -244,37 +231,21 @@ display:block;
     }
 
     $(document).on('click', 'input[type=checkbox]', function() {
-        user_id = $.cookie("user_id");
-        mark = $(this).is(':checked')? 1:0;
-        date = $(this).parent().text();
-        url = API_URL + 'roles/user/' + user_id + '?mark=' + mark + '&date=' + date;
-        $('#loading').show();
+        const user = window.verifiedUser;
+        if (!user || user.kind !== 'member') return;
+        const checkbox = $(this);
+        const mark = checkbox.is(':checked') ? 1 : 0;
+        const date = checkbox.parent().text();
+        checkbox.prop('disabled', true);
         $.ajax({
-            type: "get",
-            url: url,
-            contentType: "application/json",
-            complete: function(response) {
-          	    if(response.status==200) {
-          	        if($.cookie('marked_date')) {
-          	            cookies = $.cookie('marked_date').split(',');
-                    }
-                    else {
-                        cookies = [];
-                    }
-                    if(mark==0) {
-                        cookies.splice(cookies.indexOf(date), 1);
-          	            $.cookie("marked_date", cookies.toString(), { path: '/' })
-                    }
-                    else {
-                        cookies.push(date);
-                        $.cookie("marked_date", cookies.toString(), { path: '/' })
-                    }
-                    location.reload();
-                }
-                else {
-                    alert(response);
-                }
-                $('#loading').hide();
+            type: 'POST',
+            url: API_URL + 'roles/user/' + user.id,
+            contentType: 'application/json',
+            data: JSON.stringify({mark: mark, date: date}),
+            success: function() { location.reload(); },
+            error: function() {
+                checkbox.prop('checked', !mark).prop('disabled', false);
+                alert('Your availability could not be saved. Sign in again and retry.');
             }
         });
     });

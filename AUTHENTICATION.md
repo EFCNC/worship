@@ -1,28 +1,14 @@
 # Login setup and operation
 
-## Current checkpoint
+The application uses email sign-in codes sent from `efcncnotification@gmail.com`
+through Gmail SMTP with a Google app password. PyOTP and authenticator apps are not
+part of this implementation.
 
-The agreed approach is email sign-in codes sent from `efcncnotification@gmail.com`
-through Gmail SMTP using a Google app password. PyOTP and authenticator apps are
-not part of this implementation.
-
-This branch currently contains the authentication storage, email delivery, web
-blueprint, styles and login templates. The earlier integration edits to tracked
-application files are absent from this checkout. Before the setup below can work,
-complete or restore:
-
-- Initialize `web.auth.init_auth(app)` in `web/index.py` and replace the legacy
-  profile picker with the authenticated account page.
-- Supply verified identity and CSRF tokens in the shared layout, update profile
-  bubbles, and connect personal availability to the verified member session.
-- Restrict arbitrary SQL and downloads, sanitize upload filenames, and prevent
-  public People requests from modifying login identities or deleting linked people.
-- Recheck the integrated application using temporary databases and captured email.
-
-The remaining sections describe the intended integrated behavior and setup. This
-checkpoint is not ready for deployment. New local tests and secrets are deliberately
-excluded from commits. Configure the Gmail app password securely on the other device;
-it is not transferred through Git.
+Authentication is integrated into the Flask entry point, shared navigation, profile
+page, and personal availability API. Without server authentication configuration,
+public browsing remains available and login shows a setup-pending message. Live
+Gmail delivery and production HTTPS/proxy configuration must be verified before rollout.
+Local credentials, databases, email captures and new tests are excluded from commits.
 
 All pages remain public. Member sign-in supplies verified identity for profile bubbles
 and personal availability. General page, roster and scheduling permissions are deferred.
@@ -98,7 +84,8 @@ revoke existing sessions and pending codes. AV passwords are prompted twice, mus
 12–256 characters, and are stored with Werkzeug scrypt hashing.
 
 The public People API accepts only known roster/contact fields and cannot delete linked
-roster records. Public downloads are restricted to export files under `files/`. Image
+roster records. Public downloads are restricted to approved export types under `files/` and the
+administrator-configured worship/EasySlides export directories. Image
 uploads use sanitized filenames. `/API/query` is disabled unless **both**
 `AUTH_DEVELOPMENT=1` and `ALLOW_DEVELOPMENT_SQL=1` are explicitly configured; leave the
 SQL switch off for normal development too.
@@ -144,7 +131,8 @@ with `python -m unittest discover -s tests -v` and
 | `AUTH_AV_IP_LIMIT` | 50 per IP per rolling 15 minutes |
 | `AUTH_MAIL_TIMEOUT` | 10 seconds |
 
-Codes contain six random digits, including leading zeros. Resends invalidate old codes.
+Codes contain six random digits, including leading zeros. Successful resends invalidate old codes. A throttled resend preserves the browser’s
+existing pending challenge, so its previously delivered code remains usable until expiry.
 Redemption and session creation are atomic; concurrent redemption succeeds only once.
 Limits are stored in SQLite, survive restarts and span browsers. Address/IP limit keys
 and OTP digests use HMAC-SHA256. Opaque session tokens have only their SHA-256 hashes
@@ -165,3 +153,28 @@ and [OTP guidance](https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Au
 Before deployment, manually verify delivery to an approved mailbox, remembered sessions
 across a browser restart, and simultaneous guest/member/AV profiles. Those live checks
 require the complete sender address, secure credential configuration and chosen AV username.
+
+## Integration rollout and rollback
+
+Back up the congregation and authentication databases before deployment. Deploy the
+shared templates and API together: personal availability now uses POST, and the old
+mutating GET is rejected (405). Refresh browser pages that were open before deployment.
+No broad page/action access controls are added; only verified personal availability and
+authentication data safeguards are enforced in this phase.
+
+Configure the stable AUTH_SECRET, notification sender, Gmail app password, private auth
+database path and HTTPS/proxy scheme before live verification. All workers must share
+the same secret and authentication database. Re-run the repeatable member import against
+the intended roster and create AV credentials using the maintenance command.
+
+If verification fails, stop rollout and revert the integration release to the previous
+revision, keeping protected database backups. Existing schema creation is additive; do
+not automatically delete or overwrite either database during rollback. Returning to the
+legacy profile selector restores editable-cookie identity, not verified authentication.
+
+Local integration checks are in ignored `.auth-tests/test_actual_app.py`,
+`.auth-tests/test_ui_integration.py` and `.auth-tests/test_api_integration.py`. They are
+intentionally not available through Git. The actual-app suite exercises independent
+guest/member/AV sessions, CSRF and self-availability, remembered-cookie restoration,
+all-device revocation and public routes. A restored cookie jar is an automated check;
+manual testing across a real browser restart is still required.

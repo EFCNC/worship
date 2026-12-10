@@ -157,6 +157,11 @@ The app is organized around a few main sections. The route map below matches the
 
 ## Usage
 
+Member sign-in uses email codes from the notification mailbox; AV has a separate
+username/password login. Public browsing remains available. See
+[Login setup and operation](AUTHENTICATION.md) for Gmail environment settings,
+Worship Team imports, remembered sessions, account maintenance, and deployment checks.
+
 ### Home Page
 The Home page provides navigation to four main sections:
 - **Worship** - Manage worship arrangements and team scheduling

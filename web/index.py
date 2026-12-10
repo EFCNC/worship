@@ -12,14 +12,16 @@ project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 sys.path.insert(0, project_root)
 
 
-from flask import Flask, redirect, render_template, request, url_for
+from flask import Flask, g, redirect, render_template, request, url_for
 from flask_socketio import SocketIO, emit
 from app import utils as Utils
 from app import tools as Tools
 from web.api import api
+from web.auth import init_auth
 import json
 
 app = Flask(__name__)
+init_auth(app)
 # register blueprint of API
 app.register_blueprint(api, url_prefix='/API')
 
@@ -118,8 +120,9 @@ def index():
 
 @app.route("/profile")
 def profile():
-	team = Utils.list_team()
-	return render_template('profile.html', team=team)
+	if not g.current_user:
+		return redirect(url_for('auth.login'))
+	return render_template('profile.html')
 
 # -------- Worship Pages ---------
 @app.route("/worship", endpoint="worship_home_base")
@@ -495,4 +498,4 @@ def __get_slide_json():
 	return True
 
 if __name__ == '__main__':
-	app.run(host="0.0.0.0", port=5000, debug=True)
+	app.run(host="0.0.0.0", port=5000, debug=app.config['AUTH_DEVELOPMENT'])

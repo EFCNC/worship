@@ -204,12 +204,12 @@ class AuthStore:
         with self.transaction() as con:
             self._cleanup(con, now)
             if not self._limit(con, 'send-ip', self.keyed('ip:'+ip), self.config['AUTH_SEND_IP_LIMIT'], 3600, now):
-                return challenge
+                return None
             recent = con.execute('SELECT MAX(created) FROM auth_rate_limits WHERE scope=? AND subject=?', ('send-email', email_key)).fetchone()[0]
             if recent is not None and now-recent < self.config['AUTH_RESEND_SECONDS']:
-                return challenge
+                return None
             if not self._limit(con, 'send-email', email_key, self.config['AUTH_SEND_LIMIT'], 3600, now):
-                return challenge
+                return None
             account = con.execute("SELECT * FROM auth_accounts WHERE kind='member' AND email=? AND enabled=1", (email,)).fetchone()
             con.execute('UPDATE auth_challenges SET consumed=1 WHERE email_key=?', (email_key,))
             con.execute('''INSERT INTO auth_challenges
@@ -249,7 +249,7 @@ class AuthStore:
         with self.transaction() as con:
             if not self._limit(con, 'verify-ip', self.keyed('ip:'+ip), self.config['AUTH_VERIFY_IP_LIMIT'], 3600, now):
                 return None
-            row = con.execute('SELECT * FROM auth_challenges WHERE id=?', (self.token_hash(challenge),)).fetchone()
+            row = con.execute('SELECT * FROM auth_challenges WHERE id=?', (self.token_hash(challenge or ''),)).fetchone()
             if not row or row['consumed'] or row['expires'] <= now or row['attempts'] >= self.config['AUTH_OTP_ATTEMPTS']:
                 return None
             if not self._limit(con, 'verify-email', row['email_key'], self.config['AUTH_VERIFY_LIMIT'], 3600, now):

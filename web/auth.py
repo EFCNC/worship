@@ -181,6 +181,13 @@ def send_challenge(email, remember):
         except RuntimeError:
             slots.release()
     challenge = store().request_code(email, remember, request.remote_addr or '', sender, dispatch)
+    if challenge is None:
+        pending = session.get('pending_login')
+        if pending and pending['email'] == email:
+            # A refused resend must not discard a code that can still be redeemed.
+            return
+        # Keep the same nonrevealing form for a throttled request in a new browser.
+        challenge = secrets.token_urlsafe(32)
     session['pending_login'] = {'challenge': challenge, 'email': email, 'remember': remember, 'sent': time.time()}
 
 

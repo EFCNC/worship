@@ -14,6 +14,15 @@
     <script src="/static/vendor/jquery/jquery.cookie.js"></script>
     <script src="/static/vendor/jquery/jquery.ui.touch-punch.min.js"></script>
     <script src="/static/js/worship.js"></script>
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <script>
+        window.verifiedUser = {{ verified_user|tojson }};
+        $.ajaxPrefilter(function(options, originalOptions, xhr) {
+            if (!options.crossDomain && !/^(GET|HEAD|OPTIONS)$/i.test(options.type)) {
+                xhr.setRequestHeader('X-CSRF-Token', document.querySelector('meta[name="csrf-token"]').content);
+            }
+        });
+    </script>
 
     <!-- Global Stylesheets -->
     <link href="/static/vendor/jquery/jquery-ui.css" rel="stylesheet">
@@ -74,5 +83,30 @@
 
     <!-- Page-Specific Scripts -->
     {% block extra_js %}{% endblock %}
+    <script>
+        document.querySelectorAll('.auth-card form').forEach(function(form) {
+            form.addEventListener('submit', function(event) {
+                if (form.getAttribute('aria-busy') === 'true') {
+                    event.preventDefault();
+                    return;
+                }
+                const button = form.querySelector('button[type="submit"]');
+                if (button) {
+                    button.dataset.loadingLabel = button.textContent;
+                    button.textContent = 'Please wait…';
+                    button.disabled = true;
+                    form.setAttribute('aria-busy', 'true');
+                }
+            });
+        });
+        window.addEventListener('pageshow', function() {
+            document.querySelectorAll('[data-loading-label]').forEach(function(button) {
+                button.textContent = button.dataset.loadingLabel;
+                button.disabled = false;
+                delete button.dataset.loadingLabel;
+                button.form.removeAttribute('aria-busy');
+            });
+        });
+    </script>
 </body>
 </html>

@@ -1,4 +1,7 @@
-from flask import Blueprint, request, send_file
+from datetime import date as Date
+from pathlib import Path
+
+from flask import Blueprint, abort, current_app, g, request, send_file
 from app import utils as Utils
 from app import tools as Tools
 import os
@@ -97,18 +100,53 @@ def upload():
 
     # check if the file has been uploaded
     if file and __allowed_file(file.filename):
-        filename = file.filename
-        root = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), 'web', 'static', 'img')
+        # Keep existing spaces and Unicode photo names while discarding any
+        # browser-supplied directory components (including Windows separators).
+        filename = file.filename.replace('\\', '/').rsplit('/', 1)[-1]
+        if not filename or any(ord(c) < 32 or c in '<>:"|?*' for c in filename) or not __allowed_file(filename):
+            abort(400)
+        root = Path(__file__).resolve().parents[1] / 'web' / 'static' / 'img'
+        target = (root / filename).resolve()
+        if target.parent != root.resolve():
+            abort(400)
         try:
-            file.save(os.path.join(root, filename))
+            file.save(target)
             return '/static/img/{}'.format(filename), 200
-        except Exception as e:
-            return e, 500
+        except OSError:
+            return {'error': 'Image could not be saved'}, 500
+    return {'error': 'Choose a supported image file'}, 400
 
 @api.route("/download")
 def download():
     file = request.args.get('file', None)
-    return send_file(file, as_attachment=True)
+    if not file:
+        abort(404)
+    project = Path(__file__).resolve().parents[1]
+    try:
+        target = Path(file)
+        if not target.is_absolute():
+            target = project / target
+        target = target.resolve()
+        roots = [(project / 'files').resolve()]
+        # The Files page also lists administrator-configured EasySlides and
+        # JSON export folders, which may legitimately be outside the checkout.
+        for section in ('worship', 'easyslides'):
+            configured = Utils.conf.get(section, {}).get('path')
+            if configured:
+                configured = Path(configured.format(''))
+                if not configured.is_absolute():
+                    configured = project / configured
+                roots.append(configured.resolve())
+        capture = Path(current_app.config.get('AUTH_CAPTURE_DIRECTORY', project / '.auth-mail')).resolve()
+        private = [Path(current_app.config.get(name, project / 'db' / default)).resolve()
+                   for name, default in (('AUTH_DATABASE', 'auth.db'), ('AUTH_TEAM_DATABASE', 'worship.db'))]
+        allowed_type = target.suffix.lower() in {'.zip', '.json', '.xml', '.html', '.pdf', '.esi', '.esw'}
+        if (not allowed_type or not target.is_file() or target.is_relative_to(capture)
+                or target in private or not any(target.is_relative_to(root) for root in roots)):
+            abort(404)
+    except (OSError, ValueError):
+        abort(404)
+    return send_file(target, as_attachment=True)
 
 # Song section
 @api.route("/song/<id>", methods=["POST", "DELETE", "GET"])
@@ -270,7 +308,39 @@ def edit_people(id=None):
     :param json data with col name and new value
     :return 200
     '''
+    if id is None or not id.isascii() or not id.isdecimal():
+        return {'error': 'Provide a roster ID'}, 400
+    if request.method not in ('POST', 'DELETE'):
+        abort(405)
+    if request.method == 'POST':
+        data = request.get_json(silent=True)
+        editable = {'name', 'name_2', 'title', 'email', 'line', 'line_id', 'discord', 'discord_id', 'other', 'phone', 'family_id', 'group', 'worship_id'}
+        if not isinstance(data, list) or not data or any(
+                not isinstance(field, dict) or len(field) != 1 or not set(field).issubset(editable)
+                for field in data):
+            return {'error': 'Unsupported people field'}, 400
+        seen = set()
+        normalized = []
+        for field in data:
+            key, value = next(iter(field.items()))
+            key = {'line': 'line_id', 'discord': 'discord_id'}.get(key, key)
+            if key in seen or (key != 'group' and isinstance(value, (dict, list))) or (
+                    key == 'group' and (not isinstance(value, list) or any(not isinstance(item, (str, int)) for item in value))):
+                return {'error': 'Invalid people field value'}, 400
+            seen.add(key)
+            normalized.append({key: value})
+        data = normalized
+        if 'worship_id' not in seen:
+            return {'error': 'Provide a worship ID'}, 400
     if request.method == "DELETE":
+        service = current_app.extensions.get('auth_store')
+        if service:
+            with service.transaction() as con:
+                if con.execute('SELECT 1 FROM auth_accounts WHERE team_id=?', (int(id),)).fetchone():
+                    return {'error': 'Linked roster records require server account maintenance to remove'}, 403
+        elif Path(current_app.config.get('AUTH_DATABASE', Path(__file__).resolve().parents[1] / 'db' / 'auth.db')).is_file():
+            # A missing secret must not silently remove the linked-record safeguard.
+            return {'error': 'Configure authentication before removing roster records'}, 503
         worship_id = request.args.get('worship_id', None)
         Utils.delete_team(id)
         if worship_id:
@@ -278,7 +348,6 @@ def edit_people(id=None):
             return people, 200
         return [], 200
     if request.method == "POST":
-        data = request.get_json()
         worship_id = next(x['worship_id'] for x in data if 'worship_id' in x)
         data = [x for x in data if 'worship_id' not in x]
         fields = [x for x in data if 'group' not in x]
@@ -326,19 +395,26 @@ def edit_roles(dd):
     :POST: update team/role/date
     '''
 
+    content = request.get_json(silent=True)
+    if not isinstance(content, dict):
+        abort(400)
+    role = content.get('role_id')
+    try:
+        # -1 is personal availability, never a publicly editable roster role.
+        if isinstance(role, bool) or not isinstance(role, (str, int)) or int(role) <= 0:
+            abort(400)
+    except (TypeError, ValueError):
+        abort(400)
     if request.method == 'POST':
-        content = request.get_json()
         if 'pre_id' in content and content['pre_id'] == 0:
             content['worship_id'] = Utils.get_worship_id(dd)[0]
         return Utils.edit_role(dd, content)
     elif request.method == 'PUT':
-        content = request.get_json()
         return Utils.edit_role(dd, content, True)
     elif request.method == 'DELETE':
-        content = request.get_json()
         return Utils.remove_role(dd, content)
 
-@api.route("/roles/user/<id>", methods=["GET"])
+@api.route("/roles/user/<id>", methods=["POST"])
 def mark_user(id):
     '''
     :param id: user id
@@ -346,9 +422,23 @@ def mark_user(id):
     :param date: worship date
     :return: nothing, if error return 500
     '''
-    mark = request.args.get('mark', 0)
-    date = request.args.get('date', None)
-    result = Utils.edit_user_schedule(int(id), int(mark), date)
+    from web.auth import check_csrf
+    user = getattr(g, 'current_user', None)
+    if not user or user['kind'] != 'member':
+        return {'error': 'Sign in as a member to update your availability'}, 401
+    if str(user['team_id']) != id:
+        abort(403)
+    check_csrf()
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        abort(400)
+    mark, date = data.get('mark'), data.get('date')
+    try:
+        if type(mark) is not int or mark not in (0, 1) or not isinstance(date, str) or Date.fromisoformat(date).isoformat() != date:
+            raise ValueError()
+    except (TypeError, ValueError):
+        return {'error': 'Provide a date and availability value'}, 400
+    result = Utils.edit_user_schedule(user['team_id'], mark, date)
     return result
 
 @api.route("/rollcall/<id>", methods=["POST", "GET"])
@@ -382,6 +472,8 @@ def translate():
 
 @api.route("/query", methods=["GET"])
 def sql():
+    if not (current_app.config.get('AUTH_DEVELOPMENT') and current_app.config.get('ALLOW_DEVELOPMENT_SQL')):
+        abort(404)
     sql = request.args.get('sql', None)
     return Utils.run_sql(sql)
 
