@@ -1,0 +1,72 @@
+.google-slides-import-dialog {
+    position: fixed;
+    box-sizing: border-box;
+    width: min(760px, calc(100vw - 32px));
+    height: min(900px, calc(100vh - 32px));
+    max-width: none;
+    max-height: none;
+    padding: 0;
+    overflow: hidden;
+    border: 1px solid #444751;
+    border-radius: 10px;
+    background: #101114;
+    color: #f3f4f6;
+}
+
+.google-slides-import-dialog::backdrop {
+    background: rgb(0 0 0 / 72%);
+}
+
+.google-slides-import-dialog iframe {
+    display: block;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    border: 0;
+}
+
+.google-slides-import-close {
+    position: absolute;
+    z-index: 1;
+    top: 28px;
+    right: 20px;
+    width: 36px;
+    height: 36px;
+    box-sizing: border-box;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 1px solid #555964;
+    border-radius: 50%;
+    background: #191b20;
+    color: #fff;
+    transition: none;
+    cursor: pointer;
+}
+
+.google-slides-import-close::before,
+.google-slides-import-close::after {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 14px;
+    height: 2px;
+    background: currentColor;
+    content: "";
+}
+
+.google-slides-import-close::before {
+    transform: translate(-50%, -50%) rotate(45deg);
+}
+
+.google-slides-import-close::after {
+    transform: translate(-50%, -50%) rotate(-45deg);
+}
+
+.google-slides-import-close:hover,
+.google-slides-import-close:active {
+    transform: none;
+    background: #191b20;
+    color: #fff;
+}

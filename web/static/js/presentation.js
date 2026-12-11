@@ -350,6 +350,24 @@ function get_slide_background_brightness(slide) {
     return Math.max(0, Math.min(1, brightness));
 }
 
+function appendGoogleSlidesPdfPages(data, section) {
+    if (!Array.isArray(data.content)) {
+        return;
+    }
+    data.content.forEach(function(page, pageIndex) {
+        let sub_section = document.createElement('section');
+        let image = document.createElement('img');
+        image.src = page.image_url;
+        image.alt = page.name || 'Slide ' + (pageIndex + 1);
+        image.style.cssText =
+            'display:block;width:100%;height:100%;max-width:none;max-height:none;' +
+            'margin:0 auto;object-fit:contain';
+        sub_section.append(image);
+        sub_section.setAttribute('order', pageIndex);
+        section.append(sub_section);
+    });
+}
+
 function apply_slide_background_brightness(horizontalIndex, brightness) {
     // Column images belong to the horizontal background; media can belong
     // to a vertical page. Filter each content layer, not the stack wrapper,
@@ -527,6 +545,12 @@ function load_slides(lang) {
             sub_section.setAttribute('data-background-iframe', data.content.origin_text);
             section.append(sub_section);
         }
+        else if (data.type == 'google-slides') {
+            GoogleSlides.render(data, section);
+        }
+        else if (data.type == 'google-slides-pdf') {
+            appendGoogleSlidesPdfPages(data, section);
+        }
         $('.slides').append(section);
     }
     document.dispatchEvent(new CustomEvent('presentation:slides-loaded'));
@@ -662,6 +686,9 @@ function _load_slides() {
             let sub_section = document.createElement('section');
             sub_section.setAttribute('data-background-iframe', data.content.origin_text);
             section.append(sub_section);
+        }
+        else if (data.type == 'google-slides-pdf') {
+            appendGoogleSlidesPdfPages(data, section);
         }
         $('.slides').append(section);
     }

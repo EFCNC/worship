@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Import slides</title>
+    <style>
+        :root {
+            color-scheme: dark;
+            font: 16px/1.5 system-ui, sans-serif;
+            background: #101114;
+            color: #f3f4f6;
+        }
+        * { box-sizing: border-box; }
+        html.google-picker-open { overflow: hidden; }
+        body { margin: 0; padding: 28px 20px; }
+        main { width: min(100%, 640px); margin: 0 auto; }
+        h1, h2, p { margin-top: 0; }
+        h1 { margin-bottom: 6px; font-size: 1.5rem; }
+        h2 { margin-bottom: 12px; font-size: 1.05rem; }
+        .intro, .hint { color: #b8bbc4; }
+        .card {
+            margin-top: 18px;
+            padding: 18px;
+            border: 1px solid #343740;
+            border-radius: 10px;
+            background: #191b20;
+        }
+        label { display: block; margin-bottom: 6px; }
+        input {
+            width: 100%;
+            min-height: 42px;
+            padding: 9px 11px;
+            border: 1px solid #50535d;
+            border-radius: 6px;
+            background: #101114;
+            color: inherit;
+        }
+        select {
+            width: 100%;
+            min-height: 42px;
+            padding: 9px 11px;
+            border: 1px solid #50535d;
+            border-radius: 6px;
+            background: #101114;
+            color: inherit;
+            font: inherit;
+        }
+        button {
+            min-height: 40px;
+            padding: 8px 14px;
+            border: 0;
+            border-radius: 6px;
+            background: #7658df;
+            color: white;
+            font: inherit;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        button:disabled {
+            border: 1px solid #444751;
+            background: #25272d;
+            color: #9a9da6;
+            cursor: not-allowed;
+        }
+        form button { width: 100%; margin-top: 12px; }
+        .divider { margin: 14px 0; color: #a4a7b0; text-align: center; }
+        .hint { margin: 10px 0 0; font-size: .88rem; }
+        #import-status { min-height: 1.5em; margin: 14px 0 0; color: #c9cbd2; }
+        #import-status:empty { display: none; }
+        #import-status[data-error="true"] { color: #ffaaa5; }
+        #link-import-message {
+            margin: 10px 0 0;
+            color: #ffaaa5;
+        }
+        #link-import-message:empty { display: none; }
+        #import-status[data-loading="true"]::before {
+            display: inline-block;
+            width: .9em;
+            height: .9em;
+            margin-right: .55em;
+            border: 2px solid #777b86;
+            border-top-color: #c5b7ff;
+            border-radius: 50%;
+            content: "";
+            vertical-align: -1px;
+            animation: import-spin .8s linear infinite;
+        }
+        @keyframes import-spin { to { transform: rotate(360deg); } }
+        #google-link-sign-in {
+            width: 100%;
+            margin-top: 10px;
+            background: #343640;
+        }
+        #import-loading-overlay {
+            position: fixed;
+            z-index: 10;
+            inset: 0;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            background: rgb(90 92 98 / 72%);
+            color: #fff;
+            font-weight: 600;
+        }
+        body[data-busy="true"] #import-loading-overlay { display: flex; }
+        .import-loading-spinner {
+            width: 36px;
+            height: 36px;
+            border: 4px solid rgb(255 255 255 / 35%);
+            border-top-color: #fff;
+            border-radius: 50%;
+            animation: import-spin .8s linear infinite;
+        }
+        .placeholder-options { display: grid; gap: 10px; }
+        .placeholder-options button { width: 100%; }
+        footer { display: flex; justify-content: flex-end; margin-top: 18px; }
+        footer button { background: transparent; color: #d3d4d9; }
+    </style>
+</head>
+<body>
+<main>
+    <h1>Import into Worship</h1>
+    <p class="intro">Choose a Google Slides link or select a presentation from Drive.</p>
+
+    <section class="card" aria-labelledby="style-heading">
+        <label id="style-heading" for="google-slides-import-mode">Import style</label>
+        <select id="google-slides-import-mode">
+            <option value="live">Live / animated</option>
+            <option value="pdf">Static PDF slides (backup)</option>
+        </select>
+        <p class="hint">Static PDF slides do not include animations.</p>
+    </section>
+
+    <section class="card" aria-labelledby="link-heading">
+        <h2 id="link-heading">Import from a link</h2>
+        <form id="google-slides-link-form"
+              action="{{ url_for('google_slides.start_public_google_slides_import') }}"
+              method="get">
+            <label for="google-slides-url">Google Slides URL</label>
+            <input id="google-slides-url" name="url" type="url"
+                   placeholder="https://docs.google.com/presentation/d/..."
+                   autocomplete="url" required>
+            <button id="google-link-submit" type="submit">Import link</button>
+        </form>
+        <button id="google-link-sign-in" type="button" hidden>Sign in and retry</button>
+        <p id="link-import-message" role="status" aria-live="polite"></p>
+    </section>
+
+    <div class="divider" aria-hidden="true">or</div>
+
+    <section class="card" aria-labelledby="drive-heading">
+        <h2 id="drive-heading">Choose from Google Drive</h2>
+        <button id="google-drive-picker" type="button" disabled>Browse Google Drive</button>
+        {% if picker_configured %}
+        <p class="hint">Sign in to choose a presentation you can access.</p>
+        {% else %}
+        <p class="hint">Set GOOGLE_OAUTH_CLIENT_ID, GOOGLE_API_KEY, and GOOGLE_PROJECT_NUMBER to enable Drive browsing.</p>
+        {% endif %}
+    </section>
+
+    <section class="card" aria-labelledby="other-heading">
+        <h2 id="other-heading">Other files</h2>
+        <div class="placeholder-options">
+            <button type="button" disabled>Upload a PowerPoint (.pptx)</button>
+            <button type="button" disabled>Upload images</button>
+        </div>
+        <p class="hint">These import options are not available yet.</p>
+    </section>
+
+    <p id="import-status" role="status" aria-live="polite" aria-busy="false"></p>
+    <footer><button id="close-import" type="button">Close</button></footer>
+</main>
+<div id="import-loading-overlay" aria-hidden="true">
+    <span class="import-loading-spinner"></span>
+    <span>Working…</span>
+</div>
+<script>
+    window.googleSlidesImportConfig = {{ picker_config|tojson }};
+</script>
+<script src="{{ url_for('static', filename='js/google_slides_import.js') }}" defer></script>
+</body>
+</html>

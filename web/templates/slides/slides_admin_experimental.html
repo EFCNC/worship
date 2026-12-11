@@ -10,12 +10,18 @@
     <script src="/static/js/slides_admin_matrix.js"></script>
     <link href="/static/css/presentation.css" rel="stylesheet">
     <link href="/static/css/slides_admin_matrix.css" rel="stylesheet">
+    <link href="/static/css/google_slides_import.css" rel="stylesheet">
     <link rel="stylesheet" href="/static/vendor/jquery/jquery-ui.css">
     <link rel="stylesheet" href="/static/vendor/reveal/reset.css">
     <link rel="stylesheet" href="/static/vendor/reveal/reveal.css">
     <link rel="stylesheet" href="/static/vendor/reveal/theme/black.css">
     <script src="/static/vendor/reveal/reveal.js"></script>
+    <script src="/static/js/google_slides.js"></script>
     <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" rel="stylesheet">
+    <!-- <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=add_column_right" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=splitscreen_vertical_add" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&icon_names=splitscreen_vertical_add" /> -->
 <style>
     
 /* ==========================================================================
@@ -295,17 +301,17 @@ body.presentation-background-only #admin_broadcast_banner { top: 52px; }
 /* ---- 5. Icons, mode switch, toast --------------------------------------- */
 /* NOTE: these are global, so they also restyle any other .material-icons on
    the page (e.g. the site header). Scope under .menu if that isn't intended. */
-.material-icons {
+.material-icons, .material-symbols-outlined {
     font-size: 40px;
     padding: 10px;
 }
 
-.material-icons.small {
+.material-icons.small, .material-symbols-outlined.small {
     font-size: 25px;
     padding: 4px;
 }
 
-.material-icons:hover {
+.material-icons:hover, .material-symbols-outlined:hover {
     cursor: pointer;
     color: #fff;
     background-color: #000;
@@ -866,9 +872,10 @@ body.presentation-background-only #admin_broadcast_banner { top: 52px; }
             <div id="admin_sidebar_content">
                 <div id="control_panel">
                     <i name="0" id="save" class="material-icons small" title="Refresh Slide">&#xE5D5;</i>
-                    <i class="material-icons small" name="1" data-admin-mode-control="edit" title="Add New Slide (Column)">&#xE146;</i>
-                    <i class="material-icons small" name="subpage" data-admin-mode-control="edit" title="Add New Subpage (Row)">&#xE147;</i>
+                    <i class="material-symbols-outlined small" name="1" data-admin-mode-control="edit" title="Add New Slide (Column)">&#xf4fc;</i>
+                    <i class="material-symbols-outlined small" name="subpage" data-admin-mode-control="edit" title="Add New Subpage (Row)">&#xf4fd;</i>
                     <i class="material-icons small" name="2" data-admin-mode-control="edit" title="Add an Image or Video Slide">&#xE04A;</i>
+                    <i class="material-icons small" name="9" data-admin-mode-control="edit" title="Import slides">&#xe65c;</i>
                     <i class="material-icons small" name="bible" data-admin-mode-control="edit" title="Add a Bible Slide (Chinese + English)">book</i>
                     <i class="material-icons small" name="3" data-admin-mode-control="edit" title="Delete current Slide">&#xE92B;</i>
                     <i class="material-icons small" name="4" data-admin-mode-control="edit" title="Change Background">&#xE3F4;</i>
@@ -1113,11 +1120,16 @@ function scroll_admin_sequence_to_current() {
     }
 }
 
-function update_admin_sequence_preview() {
+function update_admin_sequence_preview(preserveScroll) {
     // Skip the (expensive) rebuild while the tab is hidden; select_admin_tab() rebuilds on show.
     if ($('#sequence-panel').prop('hidden')) {
         return;
     }
+    var previewContainer = document.querySelector('.preview');
+    var previousScroll = previewContainer ? {
+        left: previewContainer.scrollLeft,
+        top: previewContainer.scrollTop
+    } : null;
     var previewMarkup = '';
     var horizontalSlide = Reveal.getSlide(pos, 0);
     var previewSlides = [];
@@ -1136,9 +1148,14 @@ function update_admin_sequence_preview() {
         if (!section || (index > 0 && section === Reveal.getSlide(pos, index - 1))) {
             break;
         }
-        var sectionName = $(section).children().attr('name');
+        var googleSlide = section.dataset.googleDeckId !== undefined;
+        var sectionName = googleSlide ?
+            'Google Slide ' + (Number(section.dataset.googleSlideIndex) + 1) :
+            $(section).children().attr('name');
         var sourceOrder = section.getAttribute('order');
-        var groupKey = sectionName ? JSON.stringify([sectionName, sourceOrder]) : null;
+        var groupKey = googleSlide ?
+            JSON.stringify([section.dataset.googleDeckId, section.dataset.googleSlideIndex]) :
+            sectionName ? JSON.stringify([sectionName, sourceOrder]) : null;
         previewSlides.push({ section: section, name: sectionName, groupKey: groupKey });
         if (groupKey) {
             groupCounts[groupKey] = (groupCounts[groupKey] || 0) + 1;
@@ -1152,8 +1169,20 @@ function update_admin_sequence_preview() {
             label += '.' + groupIndexes[previewSlide.groupKey];
         }
         var isPresent = previewSlide.section.classList.contains('present') ? 'present' : '';
+        var previewImage = '';
+        if (previewSlide.section.dataset.googleDeckId) {
+            var googlePreview = previewSlide.section.dataset.googlePreview ||
+                previewSlide.section.dataset.googleThumbnail;
+            previewImage = googlePreview ?
+                '<img src="' + googlePreview +
+                    '" class="google-slide-sequence-preview" alt="">' :
+                '<div class="google-slide-sequence-placeholder">Google Slides</div>';
+        }
         var miniature = '<div class="reveal mini-reveal-wrapper"><div class="slides">' +
-            previewSlide.section.outerHTML + '</div></div>';
+            previewSlide.section.outerHTML.replace(
+                /<\/section>$/,
+                previewImage + '</section>'
+            ) + '</div></div>';
         previewMarkup += '<div class="preview-wrapper admin-preview-wrapper ' + isPresent +
             '" id="admin-slide-preview-' + index + '" data-order="' + index + '">' +
             '<div class="preview_name">' + label + '</div>' +
@@ -1163,11 +1192,24 @@ function update_admin_sequence_preview() {
     $('.preview').html(previewMarkup);
     var previewOrder = order;
     window.requestAnimationFrame(function() {
-        if (previewOrder === order) {
+        if (previewOrder !== order) {
+            return;
+        }
+        if (preserveScroll && previousScroll) {
+            previewContainer.scrollTo({
+                left: previousScroll.left,
+                top: previousScroll.top,
+                behavior: 'auto'
+            });
+        } else {
             scroll_admin_sequence_to_current();
         }
     });
 }
+
+document.addEventListener('google-slides:preview', function() {
+    update_admin_sequence_preview(true);
+});
 
 // Only one of these sidebar panels is open at a time. Leaving the background
 // panel through another panel discards its unconfirmed preview.
@@ -1336,7 +1378,8 @@ function delete_slide() {
             return;
         }
         slides.splice(pos, 1);
-        pos = Math.min(pos, slides.length - 1);
+        pos = slide.type === 'google-slides' ?
+            Math.max(0, pos - 1) : Math.min(pos, slides.length - 1);
         order = 0;
         nextSelection = make_selection(slides[pos], pos, 0, null);
     }
@@ -1410,8 +1453,11 @@ function open_slide_composer(composerMode) {
     if (adding_slide === 1 || !slides.length) {
         return;
     }
-    if (composerMode === 'subpage' && slides[pos].type === 'media') {
-        alert('A subpage cannot be added to a media slide. Add a new slide column instead.');
+    if (composerMode === 'subpage' &&
+            (slides[pos].type === 'media' ||
+             slides[pos].type === 'google-slides' ||
+             slides[pos].type === 'google-slides-pdf')) {
+        alert('A subpage cannot be added to this slide. Add a new slide column instead.');
         return;
     }
     if (!AdminSlideMatrix.isGeneralView()) {
@@ -1730,6 +1776,7 @@ $(document).on('click', '#control_panel i, #edit_btn i', function() {
         case '1':       open_slide_composer('column'); break;       // Add Slide (Column)
         case 'subpage': open_slide_composer('subpage'); break;      // Add Subpage (Row)
         case '2':       add_media_slide(); break;
+        case '9':       GoogleSlides.beginImport(); break;
         case 'bible':   toggle_panel('bible_panel');                    // Bible slide
                         if ($('#bible_panel').is(':visible')) { $('#bible_query').trigger('focus'); }
                         break;

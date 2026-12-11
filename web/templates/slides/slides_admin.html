@@ -8,11 +8,13 @@
     <script src="/static/js/slides_admin_matrix.js"></script>
     <link href="/static/css/presentation.css" rel="stylesheet">
     <link href="/static/css/slides_admin_matrix.css" rel="stylesheet">
+    <link href="/static/css/google_slides_import.css" rel="stylesheet">
     <link rel="stylesheet" href="/static/vendor/jquery/jquery-ui.css">
     <link rel="stylesheet" href="/static/vendor/reveal/reset.css">
 	<link rel="stylesheet" href="/static/vendor/reveal/reveal.css">
 	<link rel="stylesheet" href="/static/vendor/reveal/theme/black.css">
 	<script src="/static/vendor/reveal/reveal.js"></script>
+    <script src="/static/js/google_slides.js"></script>
 <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
 <style>
     #main-content.page-standard {
@@ -445,6 +447,7 @@
             <i class="material-icons small" name="1" data-admin-mode-control="edit" title="Add New Slide (Column)">&#xE146;</i>
             <i class="material-icons small" name="subpage" data-admin-mode-control="edit" title="Add New Subpage (Row)">&#xE147;</i>
             <i class="material-icons small" name="2" data-admin-mode-control="edit" title="Add an Image or Video Slide">&#xE04A;</i>
+            <i class="material-icons small" name="9" data-admin-mode-control="edit" title="Import slides">&#xE24F;</i>
             <i class="material-icons small" name="3" data-admin-mode-control="edit" title="Delete current Slide">&#xE92B;</i>
             <i class="material-icons small" name="4" data-admin-mode-control="edit" title="Change Background">&#xE3F4;</i>
             <i class="material-icons small" name="5" data-admin-mode-control="edit" title="Slide Setting">&#xE8B8;</i>
@@ -727,12 +730,14 @@
                     }
                 }
                 else {
+                    var deletingGoogleSlide = slides[pos].type === 'google-slides';
                     if (slides.length === 1) {
                         alert('A presentation must contain at least one slide.');
                         return;
                     }
                     slides.splice(pos, 1);
-                    pos = Math.min(pos, slides.length - 1);
+                    pos = deletingGoogleSlide ?
+                        Math.max(0, pos - 1) : Math.min(pos, slides.length - 1);
                     order = 0;
                     nextSelection = {
                         slide: slides[pos],
@@ -789,8 +794,11 @@
             if (adding_slide === 1 || !slides.length) {
                 return;
             }
-            if (composerMode === 'subpage' && slides[pos].type === 'media') {
-                alert('A subpage cannot be added to a media slide. Add a new slide column instead.');
+            if (composerMode === 'subpage' &&
+                    (slides[pos].type === 'media' ||
+                     slides[pos].type === 'google-slides' ||
+                     slides[pos].type === 'google-slides-pdf')) {
+                alert('A subpage cannot be added to this slide. Add a new slide column instead.');
                 return;
             }
             if (typeof AdminSlideMatrix !== 'undefined' && !AdminSlideMatrix.isGeneralView()) {
@@ -1242,6 +1250,9 @@
                     break;
                 case '2':
                     add_media_slide();
+                    break;
+                case '9':
+                    GoogleSlides.beginImport();
                     break;
                 case '3':
                     delete_slide();

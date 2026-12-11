@@ -19,17 +19,38 @@ from app import parser as Parser
 from app import utils as Utils
 from app import tools as Tools
 from web.api import api
+from web.google_slides import google_slides
 import json
 
 app = Flask(__name__)
+app.config.from_pyfile(
+    os.path.join(os.path.dirname(__file__), 'local_settings.py'),
+    silent=True,
+)
+for setting in (
+    'FLASK_SECRET_KEY',
+    'GOOGLE_OAUTH_CLIENT_ID',
+    'GOOGLE_OAUTH_CLIENT_SECRET',
+    'GOOGLE_OAUTH_REDIRECT_URI',
+    'GOOGLE_API_KEY',
+    'GOOGLE_PROJECT_NUMBER',
+):
+    if setting in os.environ:
+        app.config[setting] = os.environ[setting]
+app.secret_key = app.config.get('FLASK_SECRET_KEY')
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE='Lax',
+    SESSION_COOKIE_SECURE=app.config.get('GOOGLE_OAUTH_REDIRECT_URI', '').startswith('https://'),
+)
 # register blueprint of API
 app.register_blueprint(api, url_prefix='/API')
+app.register_blueprint(google_slides, url_prefix='/API/google-slides')
 
 # Add cache headers for static (profile picture) images to reduce bandwidth
 @app.after_request
 def add_cache_headers(response):
-    if request.path.startswith('/static/img/'):
-        # Cache images for 30 days
+    if request.path.startswith(('/static/img/', '/static/google-slides/')):
         response.headers['Cache-Control'] = 'public, max-age=2592000, immutable'
     return response
 

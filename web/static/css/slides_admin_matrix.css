@@ -143,6 +143,29 @@
     text-align: center;
 }
 
+.matrix-google-slides-preview {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+.google-slide-sequence-preview,
+.google-slide-sequence-placeholder {
+    position: absolute !important;
+    inset: 0;
+    display: block !important;
+    width: 100% !important;
+    height: 100% !important;
+    object-fit: contain;
+}
+
+.google-slide-sequence-placeholder {
+    display: grid !important;
+    place-items: center;
+    color: #aaa;
+    font: 28px sans-serif;
+}
+
 .matrix-thumbnail-canvas .lyrics {
     font-size: 42px;
     line-height: 1.2;
