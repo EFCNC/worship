@@ -76,6 +76,10 @@ class GoogleSlidesAccessError(GoogleSlidesError):
     pass
 
 
+class GoogleSlidesAssetAccessError(GoogleSlidesError):
+    pass
+
+
 def _google_setting(name):
     return current_app.config.get(name) or os.environ.get(name)
 
@@ -344,9 +348,15 @@ def _cache_images(embed_html, access_token, import_id, origin):
     total_size = 0
     for image_url in urls:
         image_request_url = urljoin("https://docs.google.com/", image_url)
-        image_data, content_type = _google_get(
-            image_request_url, access_token, MAX_IMAGE_BYTES, "image/"
-        )
+        try:
+            image_data, content_type = _google_get(
+                image_request_url, access_token, MAX_IMAGE_BYTES, "image/"
+            )
+        except GoogleSlidesAccessError as exc:
+            raise GoogleSlidesAssetAccessError(
+                "A slide or image in this presentation isn't shared properly. "
+                "Check the presentation and asset sharing permissions and try again."
+            ) from exc
         total_size += len(image_data)
         if total_size > MAX_TOTAL_IMAGE_BYTES:
             raise GoogleSlidesError("This presentation contains too many image assets.")
@@ -458,6 +468,7 @@ def _create_pdf_import(presentation_id, access_token):
         "type": "google-slides-pdf",
         "id": -1,
         "manual": True,
+        "import_id": import_id,
         "title": html.escape(title, quote=False)
         or "Google Slides (Static PDF Backup)",
         "notes": "",
@@ -477,11 +488,16 @@ def _create_pdf_import(presentation_id, access_token):
 
 
 def _create_import(presentation_id, access_token, import_mode):
-    if import_mode == "live":
-        return _create_local_import(presentation_id, access_token)
-    if import_mode == "pdf":
-        return _create_pdf_import(presentation_id, access_token)
-    raise GoogleSlidesError("Choose a valid Google Slides import style.")
+    if import_mode not in IMPORT_MODES:
+        raise GoogleSlidesError("Choose a valid Google Slides import style.")
+
+    creator = _create_local_import if import_mode == "live" else _create_pdf_import
+    try:
+        return creator(presentation_id, None)
+    except GoogleSlidesAccessError:
+        if not access_token:
+            raise
+        return creator(presentation_id, access_token)
 
 
 def _rewrite_google_asset_host(content, host, source, origin):
@@ -776,6 +792,16 @@ def import_google_drive_presentation():
     return _import_response({"type": "google-slides-import", "slide": slide})
 
 
+@google_slides.delete("/import/<import_id>")
+def delete_google_slides_import(import_id):
+    if not re.fullmatch(r"[a-f0-9]{32}", import_id):
+        return jsonify({"error": "Invalid Google Slides import ID."}), 400
+    import_dir = GOOGLE_SLIDES_DIR / import_id
+    if import_dir.is_dir():
+        shutil.rmtree(import_dir)
+    return jsonify({"deleted": True})
+
+
 def _create_local_import(presentation_id, access_token):
     import_id = uuid.uuid4().hex
     embed_url = (
@@ -862,6 +888,11 @@ def start_public_google_slides_import():
 
     try:
         slide = _create_import(presentation_id, None, import_mode)
+    except GoogleSlidesAssetAccessError as exc:
+        return _import_response(
+            {"type": "google-slides-import", "error": str(exc)},
+            400,
+        )
     except GoogleSlidesAccessError:
         return _import_response(
             {

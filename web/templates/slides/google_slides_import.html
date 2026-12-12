@@ -73,6 +73,11 @@
             margin: 10px 0 0;
             color: #ffaaa5;
         }
+        #drive-import-message {
+            margin: 10px 0 0;
+            color: #ffaaa5;
+        }
+        #drive-import-message:empty { display: none; }
         #link-import-message:empty { display: none; }
         #import-status[data-loading="true"]::before {
             display: inline-block;
@@ -154,6 +159,7 @@
     <section class="card" aria-labelledby="drive-heading">
         <h2 id="drive-heading">Choose from Google Drive</h2>
         <button id="google-drive-picker" type="button" disabled>Browse Google Drive</button>
+        <p id="drive-import-message" role="status" aria-live="polite"></p>
         {% if picker_configured %}
         <p class="hint">Sign in to choose a presentation you can access.</p>
         {% else %}

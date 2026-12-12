@@ -64,6 +64,25 @@
     white-space: nowrap;
 }
 
+.matrix-column-delete {
+    flex: 0 0 auto;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: #d9d5df;
+    font: 18px/24px sans-serif;
+    cursor: pointer;
+}
+
+.matrix-column-delete:hover,
+.matrix-column-delete:focus-visible {
+    background: #651f32;
+    color: #fff;
+}
+
 .slide-matrix-pages,
 .matrix-page-group {
     display: flex;

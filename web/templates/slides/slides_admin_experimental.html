@@ -1353,6 +1353,62 @@ $(document).on('change', '#fragment', function() {
     update_json();
 });
 
+function delete_google_slides_assets(slide) {
+    if (!slide || (slide.type !== 'google-slides' &&
+            slide.type !== 'google-slides-pdf')) {
+        return;
+    }
+    var importId = slide.import_id ||
+        (slide.content && slide.content.import_id);
+    if (!importId && Array.isArray(slide.content) && slide.content[0]) {
+        var match = String(slide.content[0].image_url || '').match(
+            /\/static\/google-slides\/([a-f0-9]{32})\//
+        );
+        importId = match && match[1];
+    }
+    if (!importId || !/^[a-f0-9]{32}$/.test(importId)) {
+        return;
+    }
+    if (typeof GoogleSlides !== 'undefined' &&
+            typeof GoogleSlides.deleteImportAssets === 'function') {
+        GoogleSlides.deleteImportAssets(slide);
+    }
+    else {
+        fetch('/API/google-slides/import/' + importId, {
+            method: 'DELETE'
+        });
+    }
+}
+
+function delete_slide_column(horizontalIndex) {
+    var slide = slides[horizontalIndex];
+    if (!slide || (slide.type !== 'google-slides' &&
+            slide.type !== 'google-slides-pdf')) {
+        return;
+    }
+    if (!confirm('This will delete the entire Google Slides column "' +
+            (slide.title || 'Untitled slide') + '", are you sure?')) {
+        return;
+    }
+    if (slides.length === 1) {
+        alert('A presentation must contain at least one slide.');
+        return;
+    }
+    var selectedSlide = slides[pos];
+    var deletingCurrent = horizontalIndex === pos;
+    slides.splice(horizontalIndex, 1);
+    pos = deletingCurrent ?
+        Math.max(0, horizontalIndex - 1) :
+        slides.indexOf(selectedSlide);
+    order = 0;
+    refresh_admin_preview(make_selection(slides[pos], pos, 0, null));
+    update_json(false, {
+        success: function() {
+            delete_google_slides_assets(slide);
+        }
+    });
+}
+
 function delete_slide() {
     var slide = slides[pos];
     var isPageCollection = Array.isArray(slide.content) && slide.content.length > 0;
@@ -1372,11 +1428,13 @@ function delete_slide() {
     }
 
     var nextSelection;
+    var deletedSlide = null;
     if (removesWholeSlide) {
         if (slides.length === 1) {
             alert('A presentation must contain at least one slide.');
             return;
         }
+        deletedSlide = slide;
         slides.splice(pos, 1);
         pos = slide.type === 'google-slides' ?
             Math.max(0, pos - 1) : Math.min(pos, slides.length - 1);
@@ -1389,7 +1447,11 @@ function delete_slide() {
         nextSelection = make_selection(slide, pos, 0, nextContent);
     }
     refresh_admin_preview(nextSelection);
-    update_json();
+    update_json(false, {
+        success: function() {
+            delete_google_slides_assets(deletedSlide);
+        }
+    });
 }
 
 function add_media_slide() {

@@ -424,6 +424,56 @@
         return previewDatabasePromise;
     }
 
+    async function deleteCachedPreviews(deckId) {
+        let database;
+        try {
+            database = await getPreviewDatabase();
+        } catch (error) {
+            console.error('Google Slides preview cache could not be opened.', error);
+            return;
+        }
+        if (!database) {
+            return;
+        }
+
+        await new Promise(function(resolve, reject) {
+            const transaction = database.transaction(previewStoreName, 'readwrite');
+            const store = transaction.objectStore(previewStoreName);
+            const request = store.openCursor();
+            request.onsuccess = function() {
+                const cursor = request.result;
+                if (!cursor) {
+                    return;
+                }
+                const key = String(cursor.key);
+                if (key.startsWith(deckId + ':') ||
+                        key.startsWith('v' + previewFormatVersion + ':' + deckId + ':')) {
+                    cursor.delete();
+                }
+                cursor.continue();
+            };
+            request.onerror = function() {
+                reject(request.error || new Error('Could not delete cached previews.'));
+            };
+            transaction.oncomplete = resolve;
+            transaction.onerror = function() {
+                reject(transaction.error || new Error('Could not delete cached previews.'));
+            };
+        }).catch(function(error) {
+            console.error('Google Slides preview cache could not be deleted.', error);
+        });
+    }
+
+    function clearPreviewUrls(deckId) {
+        previewUrls.forEach(function(url, key) {
+            if (key.startsWith(deckId + ':') ||
+                    key.startsWith('v' + previewFormatVersion + ':' + deckId + ':')) {
+                URL.revokeObjectURL(url);
+                previewUrls.delete(key);
+            }
+        });
+    }
+
     function getPreviewKey(target) {
         return target.deckId + ':' + target.flatStep;
     }
@@ -700,6 +750,7 @@
             });
             document.body.append(importDialog);
         }
+        importFrame.src = '/API/google-slides/import';
         importDialog.showModal();
         importFrame.contentWindow.focus();
     }
@@ -735,6 +786,29 @@
     window.GoogleSlides = {
         beginImport: beginImport,
         render: render,
+        deleteImportAssets: async function(slide) {
+            const content = slide && slide.content;
+            let importId = slide && (slide.import_id ||
+                (content && content.import_id));
+            if (!importId && Array.isArray(content) && content[0]) {
+                const match = String(content[0].image_url || '').match(
+                    /\/static\/google-slides\/([a-f0-9]{32})\//
+                );
+                importId = match && match[1];
+            }
+            if (!importId || !/^[a-f0-9]{32}$/.test(importId)) {
+                return;
+            }
+            clearPreviewUrls(importId);
+            try {
+                await window.fetch('/API/google-slides/import/' + importId, {
+                    method: 'DELETE',
+                });
+            } catch (error) {
+                console.error('Google Slides import assets could not be deleted.', error);
+            }
+            await deleteCachedPreviews(importId);
+        },
         refresh: function() {
             if (window.Reveal && typeof Reveal.getCurrentSlide === 'function') {
                 showSlide(Reveal.getCurrentSlide());

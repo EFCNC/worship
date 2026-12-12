@@ -185,6 +185,23 @@
         var title = makeElement('span', 'matrix-column-title');
         title.textContent = plainText(slide.title) || 'Untitled slide';
         header.appendChild(title);
+        if (slide.type === 'google-slides' || slide.type === 'google-slides-pdf') {
+            var deleteButton = makeElement('button', 'matrix-column-delete');
+            deleteButton.type = 'button';
+            deleteButton.textContent = '\u00d7';
+            deleteButton.title = 'Delete entire Google Slides column';
+            deleteButton.setAttribute('aria-label', 'Delete entire Google Slides column');
+            deleteButton.addEventListener('mousedown', function(event) {
+                event.stopPropagation();
+            });
+            deleteButton.addEventListener('click', function(event) {
+                event.stopPropagation();
+                if (typeof delete_slide_column === 'function') {
+                    delete_slide_column(horizontalIndex);
+                }
+            });
+            header.appendChild(deleteButton);
+        }
 
         var pages = makeElement('div', 'slide-matrix-pages');
         pages.dataset.slideId = slideId;

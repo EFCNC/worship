@@ -7,6 +7,7 @@
     const linkSubmit = document.getElementById('google-link-submit');
     const signInButton = document.getElementById('google-link-sign-in');
     const linkImportMessage = document.getElementById('link-import-message');
+    const driveImportMessage = document.getElementById('drive-import-message');
     const status = document.getElementById('import-status');
     const closeButton = document.getElementById('close-import');
     let pickerReady = false;
@@ -45,6 +46,12 @@
     function setLinkImportMessage(message) {
         if (linkImportMessage) {
             linkImportMessage.textContent = message;
+        }
+    }
+
+    function setDriveImportMessage(message) {
+        if (driveImportMessage) {
+            driveImportMessage.textContent = message;
         }
     }
 
@@ -143,6 +150,7 @@
         pendingPrivateUrl = '';
         signInButton.hidden = true;
         setLinkImportMessage('');
+        setDriveImportMessage('');
         setStatus('Import complete. Adding slides to the presentation…', { loading: true });
         if (window.frameElement && window.parent) {
             window.parent.postMessage(
@@ -199,10 +207,10 @@
                         completeImport(slide);
                     } catch (error) {
                         setBusy(false);
-                        setStatus(
-                            error.message || 'Could not access that presentation.',
-                            { error: true }
+                        setDriveImportMessage(
+                            error.message || 'Could not access that presentation.'
                         );
+                        setStatus('');
                     }
                 } else if (result.action === google.picker.Action.CANCEL) {
                     setStatus('No presentation selected.');
@@ -325,7 +333,8 @@
             setStatus('Choose a presentation from Google Drive.');
         } catch (error) {
             setBusy(false);
-            setStatus(error.message || 'Google Drive could not be opened.', { error: true });
+            setDriveImportMessage(error.message || 'Google Drive could not be opened.');
+            setStatus('');
         }
     });
 
