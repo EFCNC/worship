@@ -693,11 +693,17 @@
             }
             var importId = slide.import_id ||
                 (slide.content && slide.content.import_id);
-            if (!importId && Array.isArray(slide.content) && slide.content[0]) {
-                var match = String(slide.content[0].image_url || '').match(
-                    /\/static\/google-slides\/([a-f0-9]{32})\//
-                );
-                importId = match && match[1];
+            if (!importId && Array.isArray(slide.content)) {
+                slide.content.some(function(page) {
+                    var match = String(page && page.image_url || '').match(
+                        /\/static\/google-slides\/([a-f0-9]{32})\//
+                    );
+                    if (match) {
+                        importId = match[1];
+                        return true;
+                    }
+                    return false;
+                });
             }
             if (!importId || !/^[a-f0-9]{32}$/.test(importId)) {
                 return;
@@ -715,11 +721,12 @@
 
         function delete_slide_column(horizontalIndex) {
             var slide = slides[horizontalIndex];
-            if (!slide || (slide.type !== 'google-slides' &&
-                    slide.type !== 'google-slides-pdf')) {
+            if (!AdminSlideMatrix.isDeletableColumn(slide)) {
                 return;
             }
-            if (!confirm('This will delete the entire Google Slides column "' +
+            var columnType = slide.type === 'google-slides' ||
+                slide.type === 'google-slides-pdf' ? 'Google Slides' : 'Bible';
+            if (!confirm('This will delete the entire ' + columnType + ' column "' +
                     (slide.title || 'Untitled slide') + '", are you sure?')) {
                 return;
             }
@@ -864,10 +871,13 @@
                 return;
             }
             if (composerMode === 'subpage' &&
-                    (slides[pos].type === 'media' ||
-                     slides[pos].type === 'google-slides' ||
-                     slides[pos].type === 'google-slides-pdf')) {
-                alert('A subpage cannot be added to this slide. Add a new slide column instead.');
+                    slides[pos].type === 'google-slides') {
+                alert('A subpage cannot be added to a live Google Slides column. Live mode does not support extra rows.');
+                return;
+            }
+            if (composerMode === 'subpage' &&
+                    slides[pos].type === 'media') {
+                alert('A subpage cannot be added to a media slide. Add a new slide column instead.');
                 return;
             }
             if (typeof AdminSlideMatrix !== 'undefined' && !AdminSlideMatrix.isGeneralView()) {

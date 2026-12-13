@@ -529,6 +529,12 @@ body.presentation-background-only #admin_broadcast_banner { top: 52px; }
 
 #bible_results { margin-top: 8px; }
 
+.bible-actions {
+    display: flex;
+    gap: 6px;
+    margin-top: 4px;
+}
+
 #bible_pages {
     max-height: 260px;
     overflow-y: auto;
@@ -555,9 +561,9 @@ body.presentation-background-only #admin_broadcast_banner { top: 52px; }
 .bible-page-zh { color: #fff; }
 .bible-page-en { margin-top: 4px; color: #ffd800; }
 
-#bible_results .bible-button {
-    width: 100%;
-    margin-top: 4px;
+.bible-actions .bible-button {
+    flex: 1 1 0;
+    min-width: 0;
 }
 
 /* ---- 8. Sequence preview ------------------------------------------------ */
@@ -904,7 +910,10 @@ body.presentation-background-only #admin_broadcast_banner { top: 52px; }
                     <div id="bible_status" role="status" aria-live="polite"></div>
                     <div id="bible_results" hidden>
                         <div id="bible_pages"></div>
-                        <button type="button" id="bible_add_btn" class="bible-button">Add Slide</button>
+                        <div class="bible-actions">
+                            <button type="button" id="bible_add_btn" class="bible-button">Add New Column</button>
+                            <button type="button" id="bible_add_row_btn" class="bible-button">Add Rows Below</button>
+                        </div>
                     </div>
                 </div>
                 <b>Title</b><div id="slide_title" class="admin title" title="Slide Title" contenteditable="true"></div><br/><b>Notes</b><div id="slide_notes" class="admin notes" title="Slide Notes" contenteditable="true"></div>
@@ -1360,11 +1369,17 @@ function delete_google_slides_assets(slide) {
     }
     var importId = slide.import_id ||
         (slide.content && slide.content.import_id);
-    if (!importId && Array.isArray(slide.content) && slide.content[0]) {
-        var match = String(slide.content[0].image_url || '').match(
-            /\/static\/google-slides\/([a-f0-9]{32})\//
-        );
-        importId = match && match[1];
+    if (!importId && Array.isArray(slide.content)) {
+        slide.content.some(function(page) {
+            var match = String(page && page.image_url || '').match(
+                /\/static\/google-slides\/([a-f0-9]{32})\//
+            );
+            if (match) {
+                importId = match[1];
+                return true;
+            }
+            return false;
+        });
     }
     if (!importId || !/^[a-f0-9]{32}$/.test(importId)) {
         return;
@@ -1382,11 +1397,12 @@ function delete_google_slides_assets(slide) {
 
 function delete_slide_column(horizontalIndex) {
     var slide = slides[horizontalIndex];
-    if (!slide || (slide.type !== 'google-slides' &&
-            slide.type !== 'google-slides-pdf')) {
+    if (!AdminSlideMatrix.isDeletableColumn(slide)) {
         return;
     }
-    if (!confirm('This will delete the entire Google Slides column "' +
+    var columnType = slide.type === 'google-slides' ||
+        slide.type === 'google-slides-pdf' ? 'Google Slides' : 'Bible';
+    if (!confirm('This will delete the entire ' + columnType + ' column "' +
             (slide.title || 'Untitled slide') + '", are you sure?')) {
         return;
     }
@@ -1501,6 +1517,31 @@ function composer_text_to_html(value) {
     return $('<div>').text(value || '').html().replace(/\r?\n/g, '<br/>');
 }
 
+function can_add_subpage(slide) {
+    if (slide && slide.type === 'google-slides') {
+        alert('A subpage cannot be added to a live Google Slides column. Live mode does not support extra rows.');
+        return false;
+    }
+    if (slide && slide.type === 'media') {
+        alert('A subpage cannot be added to a media slide. Add a new slide column instead.');
+        return false;
+    }
+    return true;
+}
+
+function ensure_slide_content_array(slide) {
+    if (Array.isArray(slide.content)) {
+        return slide.content;
+    }
+    var legacyContent = slide.content || {};
+    slide.content = [{
+        name: 'Information',
+        origin_text: legacyContent.origin_text || '',
+        region_text: legacyContent.region_text || ''
+    }];
+    return slide.content;
+}
+
 function reset_slide_composer_fields() {
     $('#slide_composer_name, #slide_composer_origin, #slide_composer_region').val('');
     update_slide_composer_preview();
@@ -1516,10 +1557,7 @@ function open_slide_composer(composerMode) {
         return;
     }
     if (composerMode === 'subpage' &&
-            (slides[pos].type === 'media' ||
-             slides[pos].type === 'google-slides' ||
-             slides[pos].type === 'google-slides-pdf')) {
-        alert('A subpage cannot be added to this slide. Add a new slide column instead.');
+            !can_add_subpage(slides[pos])) {
         return;
     }
     if (!AdminSlideMatrix.isGeneralView()) {
@@ -1626,17 +1664,10 @@ function apply_slide_composer() {
         slides.splice(state.horizontalIndex + 1, 0, create_custom_slide(content.name, [content], targetSlide));
     }
     else {
-        if (!Array.isArray(targetSlide.content)) {
-            var legacyContent = targetSlide.content || {};
-            targetSlide.content = [{
-                name: 'Information',
-                origin_text: legacyContent.origin_text || '',
-                region_text: legacyContent.region_text || ''
-            }];
-        }
+        var targetContent = ensure_slide_content_array(targetSlide);
         var selectedContentIndex = get_content_index(state.horizontalIndex, state.verticalIndex);
-        selectedContentIndex = Math.max(0, Math.min(selectedContentIndex, targetSlide.content.length - 1));
-        targetSlide.content.splice(selectedContentIndex + 1, 0, content);
+        selectedContentIndex = Math.max(0, Math.min(selectedContentIndex, targetContent.length - 1));
+        targetContent.splice(selectedContentIndex + 1, 0, content);
     }
 
     pos = state.horizontalIndex;
@@ -1867,7 +1898,12 @@ $(document).on('click', '#image_icons img', function() {
 });
 
 $(document).on('click', '#bible_search_btn', search_bible);
-$(document).on('click', '#bible_add_btn', add_bible_slide);
+$(document).on('click', '#bible_add_btn', function() {
+    add_bible_slide('column');
+});
+$(document).on('click', '#bible_add_row_btn', function() {
+    add_bible_slide('row');
+});
 $(document).on('keydown', '#bible_query', function(event) {
     // isComposing: Enter confirms an IME candidate (Chinese input); it must not start a search
     if (event.key === 'Enter' && !event.isComposing) {
@@ -2070,7 +2106,10 @@ function render_bible_results(passage) {
         $('<div class="bible-page-en">').text(plain(page.verses, 'en')).appendTo($page);
         $pages.append($page);
     });
-    $('#bible_add_btn').text('Add Slide (' + pages.length + (pages.length === 1 ? ' page)' : ' pages)'));
+    var pageLabel = pages.length === 1 ? 'Page' : 'Pages';
+    var rowLabel = pages.length === 1 ? 'Row' : 'Rows';
+    $('#bible_add_btn').text('Add New Column (' + pages.length + ' ' + pageLabel + ')');
+    $('#bible_add_row_btn').text('Add Rows Below (' + pages.length + ' ' + rowLabel + ')');
     $('#bible_results').prop('hidden', false);
     set_bible_status(bible_pending.title);
 }
@@ -2101,7 +2140,7 @@ function search_bible() {
     });
 }
 
-function add_bible_slide() {
+function add_bible_slide(targetMode) {
     if (!bible_pending || !slides.length) {
         return;
     }
@@ -2111,17 +2150,35 @@ function add_bible_slide() {
         return;
     }
     var pages = pending.pages.map(function(page) { return page.content; });
-    var newSlide = create_custom_slide(composer_text_to_html(pending.title), pages, slides[pos], 'Bible');
-    var newIndex = pos + 1;
-    slides.splice(newIndex, 0, newSlide);
+    var targetSlide = slides[pos];
+    var targetIndex = pos;
+    var targetVerticalIndex = 0;
+    var toastMessage = 'Bible slide has been created.';
+
+    if (targetMode === 'row') {
+        if (!can_add_subpage(targetSlide)) {
+            return;
+        }
+        var targetContent = ensure_slide_content_array(targetSlide);
+        var selectedContentIndex = get_content_index(pos, order);
+        targetContent.splice(selectedContentIndex + 1, 0, ...pages);
+        targetVerticalIndex = order;
+        toastMessage = 'Bible pages have been added.';
+    }
+    else {
+        var newSlide = create_custom_slide(composer_text_to_html(pending.title), pages, targetSlide, 'Bible');
+        targetIndex = pos + 1;
+        slides.splice(targetIndex, 0, newSlide);
+        targetSlide = newSlide;
+    }
 
     bible_pending = null;
     $('#bible_results').prop('hidden', true);
     set_bible_status('Added ' + pending.title + '.');
     $('#bible_query').trigger('focus').trigger('select');
 
-    refresh_admin_preview(make_selection(newSlide, newIndex, 0, null));   // jump to the new slide
-    show_admin_toast('Bible slide has been created.', 'applied');
+    refresh_admin_preview(make_selection(targetSlide, targetIndex, targetVerticalIndex, null));
+    show_admin_toast(toastMessage, 'applied');
     update_json();
 }
 </script>

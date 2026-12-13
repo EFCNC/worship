@@ -775,6 +775,20 @@
         pos = insertionIndex;
         order = 0;
         importDialog.close();
+        window.requestAnimationFrame(function() {
+            const reveal = window.Reveal;
+            if (!reveal) {
+                return;
+            }
+            if (typeof reveal.focus === 'function') {
+                reveal.focus();
+            }
+            if (typeof reveal.getRevealElement === 'function') {
+                const revealElement = reveal.getRevealElement();
+                revealElement.tabIndex = -1;
+                revealElement.focus();
+            }
+        });
         if (typeof update_json === 'function') {
             update_json();
         }
@@ -790,11 +804,16 @@
             const content = slide && slide.content;
             let importId = slide && (slide.import_id ||
                 (content && content.import_id));
-            if (!importId && Array.isArray(content) && content[0]) {
-                const match = String(content[0].image_url || '').match(
-                    /\/static\/google-slides\/([a-f0-9]{32})\//
-                );
-                importId = match && match[1];
+            if (!importId && Array.isArray(content)) {
+                for (const page of content) {
+                    const match = String(page && page.image_url || '').match(
+                        /\/static\/google-slides\/([a-f0-9]{32})\//
+                    );
+                    if (match) {
+                        importId = match[1];
+                        break;
+                    }
+                }
             }
             if (!importId || !/^[a-f0-9]{32}$/.test(importId)) {
                 return;

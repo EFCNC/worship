@@ -110,6 +110,14 @@
         return element;
     }
 
+    function isDeletableColumn(slide) {
+        return Boolean(slide && (
+            slide.type === 'google-slides' ||
+            slide.type === 'google-slides-pdf' ||
+            (slide.type === 'info' && slide.notes === 'Bible')
+        ));
+    }
+
     function plainText(value) {
         var holder = document.createElement('div');
         holder.innerHTML = value || '';
@@ -185,12 +193,14 @@
         var title = makeElement('span', 'matrix-column-title');
         title.textContent = plainText(slide.title) || 'Untitled slide';
         header.appendChild(title);
-        if (slide.type === 'google-slides' || slide.type === 'google-slides-pdf') {
+        if (isDeletableColumn(slide)) {
             var deleteButton = makeElement('button', 'matrix-column-delete');
             deleteButton.type = 'button';
             deleteButton.textContent = '\u00d7';
-            deleteButton.title = 'Delete entire Google Slides column';
-            deleteButton.setAttribute('aria-label', 'Delete entire Google Slides column');
+            var columnType = slide.type === 'google-slides' ||
+                slide.type === 'google-slides-pdf' ? 'Google Slides' : 'Bible';
+            deleteButton.title = 'Delete entire ' + columnType + ' column';
+            deleteButton.setAttribute('aria-label', 'Delete entire ' + columnType + ' column');
             deleteButton.addEventListener('mousedown', function(event) {
                 event.stopPropagation();
             });
@@ -481,7 +491,7 @@
     function hasPriorityEscapeUi() {
         return Array.from(document.querySelectorAll(
             '.ui-dialog, dialog[open], [role="dialog"][aria-modal="true"], ' +
-            '#msgbox, #bible_panel'
+            '#msgbox'
         )).some(isVisible);
     }
 
@@ -591,6 +601,7 @@
     window.update_matrix_background_preview = update_matrix_background_preview;
     window.AdminSlideMatrix = {
         isGeneralView: function () { return generalView; },
+        isDeletableColumn: isDeletableColumn,
         render: renderSlideMatrix
     };
 }());

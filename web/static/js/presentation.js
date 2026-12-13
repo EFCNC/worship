@@ -356,13 +356,23 @@ function appendGoogleSlidesPdfPages(data, section) {
     }
     data.content.forEach(function(page, pageIndex) {
         let sub_section = document.createElement('section');
-        let image = document.createElement('img');
-        image.src = page.image_url;
-        image.alt = page.name || 'Slide ' + (pageIndex + 1);
-        image.style.cssText =
-            'display:block;width:100%;height:100%;max-width:none;max-height:none;' +
-            'margin:0 auto;object-fit:contain';
-        sub_section.append(image);
+        if (page.image_url) {
+            let image = document.createElement('img');
+            image.src = page.image_url;
+            image.alt = page.name || 'Slide ' + (pageIndex + 1);
+            image.style.cssText =
+                'display:block;width:100%;height:100%;max-width:none;max-height:none;' +
+                'margin:0 auto;object-fit:contain';
+            sub_section.append(image);
+        }
+        else {
+            sub_section.append(create_view(
+                'info',
+                page.origin_text || page.zh || '',
+                page.region_text || page.en || '',
+                page.name || 'Page ' + (pageIndex + 1)
+            ));
+        }
         sub_section.setAttribute('order', pageIndex);
         section.append(sub_section);
     });
