@@ -21,6 +21,56 @@ let w_id;
 let adding_slide = 0;
 let slide_refreshed = false;
 let presentationDisplayMode = 'normal';
+const live_position_sender_id = window.crypto && typeof window.crypto.randomUUID === 'function' ?
+    window.crypto.randomUUID() : Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
+let live_position_sequence = 0;
+const applied_live_position_sequences = new Map();
+const live_position_channel = typeof BroadcastChannel === 'undefined' ?
+    null : new BroadcastChannel('worship-live-position');
+
+if (live_position_channel) {
+    live_position_channel.addEventListener('message', function(event) {
+        if (mode === 'view') {
+            handle_presentation_response(event.data);
+        }
+    });
+}
+
+function send_admin_live_position() {
+    const sequence = ++live_position_sequence;
+    const message = {
+        control_type: 'pos',
+        pos: [pos, order],
+        msg: msg,
+        dynamic: dynamic,
+        key: key_change,
+        from: 'admin',
+        sender_id: live_position_sender_id,
+        sequence: sequence
+    };
+    if (live_position_channel) {
+        live_position_channel.postMessage(message);
+    }
+    socket.emit('control', {
+        type: 'pos',
+        value: [pos, order],
+        from: 'admin',
+        sender_id: live_position_sender_id,
+        sequence: sequence
+    });
+}
+
+function is_new_live_position(data) {
+    if (typeof data.sender_id !== 'string' || !Number.isSafeInteger(data.sequence)) {
+        return true;
+    }
+    const lastSequence = applied_live_position_sequences.get(data.sender_id) || 0;
+    if (data.sequence <= lastSequence) {
+        return false;
+    }
+    applied_live_position_sequences.set(data.sender_id, data.sequence);
+    return true;
+}
 
 function presentation_reveal_options(options) {
     return Object.assign({
@@ -674,7 +724,7 @@ socket.on('reload', function (presentation) {
     apply_presentation_display_mode(presentation.display_mode);
 });
 
-socket.on('response', function (data) {
+function handle_presentation_response(data) {
     if (data.control_type === 'display_mode') {
         apply_presentation_display_mode(data.value);
         return;
@@ -696,7 +746,7 @@ socket.on('response', function (data) {
         return;
     }
     if (data.control_type === 'pos' && mode === 'view' &&
-            data.from === 'admin' && !data.live_sync) {
+            data.from === 'admin' && !is_new_live_position(data)) {
         return;
     }
     pos = data.pos[0];
@@ -714,7 +764,9 @@ socket.on('response', function (data) {
         Reveal.slide(pos, order);
         change_slide();
     }
-});
+}
+
+socket.on('response', handle_presentation_response);
 
 function change_slide() {
     show_data(pos);
