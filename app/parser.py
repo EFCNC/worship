@@ -68,7 +68,7 @@ def parse_lyrics_for_slides(content, langs, sequence):
         name = sections.get(section_name, section_name)
         section_number = section[2]
         i = int(section_number) - 1 if section_number else 0
-        temp = {"name": '{}{}'.format(name, section_number)}
+        temp = {"name": '{}{}'.format(name, ' ' + section_number if section_number else '')}
 
         for lang in langs:
             lang_data = next((x for x in parsed_data if x.get('lang') == lang), {})

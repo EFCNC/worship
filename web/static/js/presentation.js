@@ -80,6 +80,17 @@ function presentation_reveal_options(options) {
     }, options || {});
 }
 
+function format_sequence_slide_label(name, groupIndex) {
+    var label = name;
+    if (!/\s\d+$/.test(label)) {
+        label = label.replace(/(\D+)(\d.*)/, '$1 $2');
+    }
+    if (/\s\d+$/.test(label)) {
+        return groupIndex ? label + '.' + groupIndex : label;
+    }
+    return groupIndex > 1 ? label + ' (Cont.)' : label;
+}
+
     // Socket Server url
     let socket_url = window.location.host;
     let socket = io.connect(socket_url);

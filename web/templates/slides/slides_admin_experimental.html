@@ -660,6 +660,11 @@ body.presentation-background-only #admin_broadcast_banner { top: 52px; }
     opacity: 1 !important;
 }
 
+.mini-reveal-wrapper .slides section[data-google-deck-id] {
+    width: 1280px;
+    height: 720px;
+}
+
 /* ---- 9. Slide composer (modal) ------------------------------------------ */
 #slide_composer,
 #slide_composer * { box-sizing: border-box; }
@@ -1172,11 +1177,14 @@ function update_admin_sequence_preview(preserveScroll) {
     }
 
     previewSlides.forEach(function(previewSlide, index) {
-        var label = previewSlide.name || 'Slide ' + (index + 1);
+        var groupIndex;
         if (previewSlide.groupKey && groupCounts[previewSlide.groupKey] > 1) {
             groupIndexes[previewSlide.groupKey] = (groupIndexes[previewSlide.groupKey] || 0) + 1;
-            label += '.' + groupIndexes[previewSlide.groupKey];
+            groupIndex = groupIndexes[previewSlide.groupKey];
         }
+        var label = format_sequence_slide_label(
+            previewSlide.name || 'Slide ' + (index + 1), groupIndex
+        );
         var isPresent = previewSlide.section.classList.contains('present') ? 'present' : '';
         var previewImage = '';
         if (previewSlide.section.dataset.googleDeckId) {

@@ -750,16 +750,14 @@
         previewSlides.forEach(function(previewSlide, index) {
             console.log(previewSlide.groupKey, groupCounts[previewSlide.groupKey]);
 
-            var temp_name = previewSlide.name || "Slide " + (index + 1);
-
-            if (previewSlide.name) {
-                temp_name = previewSlide.name.replace(/(\D+)(\d.*)/, '$1 $2');
-            }
-
+            var groupIndex;
             if (previewSlide.groupKey && groupCounts[previewSlide.groupKey] > 1) {
                 groupIndexes[previewSlide.groupKey] = (groupIndexes[previewSlide.groupKey] || 0) + 1;
-                temp_name += '.' + groupIndexes[previewSlide.groupKey];
+                groupIndex = groupIndexes[previewSlide.groupKey];
             }
+            var temp_name = format_sequence_slide_label(
+                previewSlide.name || "Slide " + (index + 1), groupIndex
+            );
             var isPresent = previewSlide.slide.classList.contains('present') ? 'present' : '';
 
             var miniContent = '<div class="reveal mini-reveal-wrapper"><div class="slides">' + previewSlide.slide.outerHTML + '</div></div>';
