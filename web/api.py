@@ -81,10 +81,10 @@ def edit_calendar(id):
         return Utils.get_calendar_by_id(int(id))
     info = request.get_json()
     if request.method == 'PUT':
-        column, calendar = Utils.add_calendar(info["date"])
+        column, calendar, years, code = Utils.add_calendar(info["date"], info["year"], info["content"])
     elif request.method == 'POST':
-        column, calendar = Utils.update_calendar(id, info["date"], info["name"])
-    return calendar
+        column, calendar, years, code = Utils.update_calendar(id, info["date"], info["name"])
+    return calendar, code
 
 @api.route("/info/duplicate")
 def duplicate_info():
@@ -269,7 +269,7 @@ def arrange_team(id):
     content = Utils.get_worship_teams(id)
     return {'team': content[0], 'inst': content[1], 'roster': content[2], 'marked': content[3]}
 
-@api.route("/people", methods=["PUT", "POST"])
+@api.route("/people", methods=["PUT", "POST", "GET"])
 @api.route("/people/<id>", methods=["PUT", "POST", "GET", "DELETE"])
 def edit_people(id=None):
     '''
@@ -312,7 +312,10 @@ def edit_people(id=None):
             r = Utils.update_groups(id, groups)
         people = Utils.get_team_present(worship_id)
         return people, 200
-
+    if request.method == "GET":
+        group_ids = request.args.get('ids', None)
+        people = Utils.get_teams(group_ids=group_ids)
+        return people
 
 @api.route("/report/<id>", methods=["PUT"])
 def save_report(id):

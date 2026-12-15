@@ -479,13 +479,15 @@ def allsundays(year=None):
     coming_sunday = (now + timedelta(days=6-now.weekday())).strftime("%Y-%m-%d")
     if not year:
         year = now.year
+    else:
+        year = int(year)
     d = date(year, 1, 1)
     d += timedelta(days=6 - d.weekday())  # First Sunday
     sundays = []
     sundays.append(d.strftime("%Y-%m-%d"))
     while True:
         d += timedelta(days=7)
-        if d.year > year+1:
+        if d.year > year:
             break
         sundays.append(d.strftime("%Y-%m-%d"))
 

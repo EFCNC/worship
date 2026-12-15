@@ -254,9 +254,11 @@ def get_weekly_sheets(id):
 
 @app.route("/worship/schedule")
 def schedule():
-	now = datetime.now()
-	year = str(now.year)
-	sundays = __get_sundays()
+	year = request.args.get('year', None)
+	if not year:
+		now = datetime.now()
+		year = str(now.year)
+	sundays = __get_sundays(year)
 	allsundays = sundays['all']
 	assigned = []
 	booked = Utils.list_team(year)
@@ -267,7 +269,13 @@ def schedule():
 			assigned.append([sun, []])
 	team = Utils.list_team()
 	marked = Utils.get_marked_user()
-	return render_template('worship/schedule.html', booked=assigned, team=team, marked=marked, sunday=sundays['sunday'])
+	all_worship_dates = Utils.get_worship_dates()
+	available_years = sorted({
+		str(date[:4])
+		for date in all_worship_dates
+		if date and len(date) >= 4 and date[:4].isdigit()
+	})
+	return render_template('worship/schedule.html', booked=assigned, team=team, marked=marked, sunday=sundays['sunday'], years=[year, available_years])
 
 @app.route("/song/list")
 def song_list():
@@ -507,13 +515,12 @@ def admin_people():
 
 @app.route("/admin/calendar")
 def admin_calendar():
-	now = datetime.now()
-	year = now.year
-	column, calendar = Utils.get_calendar(str(year))
-	# Include the year after
-	column1, calendar1 = Utils.get_calendar(str(year+1))
-	calendar += calendar1
-	return render_template('admin/calendar.html', column=column, calendar=calendar)
+	year = request.args.get('year', None)
+	if not year:
+		now = datetime.now()
+		year = now.year
+	column, calendar, years = Utils.get_calendar(str(year))
+	return render_template('admin/calendar.html', column=column, calendar=calendar, years=[year, years])
 
 @app.route("/admin/report/<id>")
 def admin_report(id):
@@ -543,8 +550,8 @@ def playground(name):
 	'''
 	return render_template(name+'.html')
 
-def __get_sundays():
-	sundays = Tools.allsundays()
+def __get_sundays(year=None):
+	sundays = Tools.allsundays(year)
 	id = Utils.get_worship_id(sundays[0])[0]
 	return dict(sunday=sundays[0], all=sundays[1], worship_id=id)
 
