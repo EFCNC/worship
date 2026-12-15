@@ -384,13 +384,53 @@ def get_worship_teams(id):
         roster.append({'id': r[3], 'user_id': r[4], 'user_name': r[0], 'user_name_2': r[1], 'inst_name': r[2]})
     return team, inst, roster, marked
 
-def get_info(id):
+def get_lang(lang=None):
+    sql = "select id, lang from languages where main = 0 and inused=1"
+    if lang:
+        sql += " and lang='{}'".format(lang)
+    result = dB.run(sql)
+    langs = []
+    for r in result:
+        langs.append(dict(id=r[0], lang=r[1]))
+    return langs
+
+def add_translation(ref_table, ref_id, content, lang):
+    sql = 'insert into translation(ref_table, ref_id, content, lang) values(?, ?, ?, ?)'
+    try:
+        dB.insert(sql, [ref_table, ref_id, content, lang])
+        return 'OK', 200
+    except Exception as e:
+        return e, 400
+
+def delete_translation(id):
+    sql = 'delete from translation where id = ?'
+    try:
+        dB.run_para(sql, id)
+        return 'OK', 200
+    except Exception as e:
+        return e, 400
+
+def edit_translation(id, content):
+    sql = 'update translation set content = ? where id = ?'
+    try:
+        dB.run_para(sql, [content, id])
+        return 'OK', 200
+    except Exception as e:
+        return e, 400
+
+def get_info(id, id1=None):
     d = get_worship_date(id)[0]
     sql = "select id, content, type, note, date from info where content is not null and date = ? order by type"
-    result = dB.run_para(sql, d)
     info = []
+    if id1:
+        d1 = get_worship_date(id1)[0]
+        sql = "SELECT json_object('date', date, 'id', id, 'info', content, 'note', note, 'type', type, 'translation', (SELECT json_group_array(json_object('id', t.id, 'content', t.content, 'lang', t.lang)) FROM translation AS t WHERE t.ref_id = i1.id)) AS t from info AS i1 WHERE i1.content is not NULL and i1.date = ? and i1.content not in (select i2.content from info i2 where i2.date = ?)"
+        result = dB.run_para(sql, [d1, d])
+    else:
+        sql = "SELECT json_object('date', date, 'id', id, 'info', content, 'note', note, 'type', type, 'translation', (SELECT json_group_array(json_object('id', t.id, 'content', t.content, 'lang', l.lang)) FROM translation AS t left join languages l on t.lang = l.id WHERE t.ref_id = i.id)) AS t FROM info AS i WHERE i.content is not NULL and i.date = ? order by type"
+        result = dB.run_para(sql, d)
     for r in result:
-        info.append({'id': r[0], 'info': r[1], 'type': r[2] if r[2] else '', 'note': r[3] if r[3] else '', 'date': r[4]})
+        info.append(json.loads(r[0]))
     return info
 
 def get_info_by_id(id):
@@ -564,9 +604,21 @@ def delete_song_by_id(id):
     print(result)
     return result
 
-def duplicate_info(d1, d2):
-    sql = 'insert into info(content, type, date) select d0.content, d0.type, ? from info d0 where d0.date = ? and d0.content not in (select d1.content from info d1 inner join info d2 on d1.content = d2.content where d1.date = ? and d2.date = ?)'
-    return dB.run_para(sql, [d1, d2, d2, d1])
+def duplicate_info(id1, id2):
+    try:
+        # get all records from previous week
+        info = get_info(id1, id2)
+        d1 = get_worship_date(id1)[0]
+        for i in info:
+            sql = "insert into info(content, type, note, date) values(?, ?, ?, ?)"
+            id = dB.insert(sql, [i['info'], i['type'], i['note'], d1])
+            translation = i['translation']
+            for t in translation:
+                sql = "insert into translation(ref_table, ref_id, content, lang) values('info', ?, ?, ?)"
+                dB.insert(sql, [id, t['content'], t['lang']])
+        return 'OK', 200
+    except Exception as e:
+        return e, 400
 
 def add_info(content):
     if content["id"] != -1:

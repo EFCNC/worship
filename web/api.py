@@ -56,6 +56,19 @@ def preview(id):
     slides = Utils.get_worship_songs(id)
     return slides
 
+@api.route("/languages")
+def get_language():
+    return Utils.get_lang()
+
+@api.route("/info/translate", methods=["POST", "DELETE", "PUT"])
+def add_info_language():
+    info = request.get_json()
+    if request.method == 'DELETE':
+        return Utils.delete_translation(info['id'])
+    if request.method == 'PUT':
+        return Utils.edit_translation(info['id'], info['content'])
+    return Utils.add_translation('info', info['id'], info['content'], info['lang'])
+
 @api.route("/info/<id>")
 def get_info(id):
     info = Utils.get_info(id)

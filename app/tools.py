@@ -149,29 +149,33 @@ def create_json(id, worship=None):
 
         sermon = Utils.get_worship(id)
         info = Utils.get_info(id)
-        announce = [[re.search('(^[^\[]+)', x['info'])[0], re.findall('\[[^\]]+\](.+)$', x['info'])] for x in info if
-             x['type'] == 'announcement']
+        announce = [dict(origin=x['info'], region=[x['translation'][0]['lang'], x['translation'][0]['content']] if x[
+            'translation'] else []) for x in info if x['type'] == 'announcement']
         a_origin = ''
         a_region = ''
+        a_lang = ''
         for a in announce:
-            a_origin += '<li>' + a[0] + '</li>'
-            if a[1]:
-                a_region += '<li>' + a[1][0] + '</li>'
+            a_origin += '<li>' + a['origin'] + '</li>'
+            if a['region']:
+                a_lang = a['region'][0]
+                a_region += '<li>' + a['region'][1] + '</li>'
 
         a_origin = '<ul>' + a_origin + '</ul>' if a_origin else ''
-        a_region = '<ul>' + a_region + '</ul>' if a_region else ''
+        a_region = '<ul lang="' + a_lang + '">' + a_region + '</ul>' if a_region else ''
 
-        caring = [[re.search('(^[^\[]+)', x['info'])[0], re.findall('\[[^\]]+\](.+)$', x['info'])] for x in info if
-             x['type'] == 'caring']
+        caring = [dict(origin=x['info'], region=[x['translation'][0]['lang'], x['translation'][0]['content']] if x[
+            'translation'] else []) for x in info if x['type'] == 'caring']
 
         c_origin = ''
         c_region = ''
+        c_lang = ''
         for c in caring:
-            c_origin += '<li>' + c[0] + '</li>'
-            if c[1]:
-                c_region += '<li>' + c[1][0] + '</li>'
+            c_origin += '<li>' + c['origin'] + '</li>'
+            if c['region']:
+                c_lang = c['region'][0]
+                c_region += '<li>' + c['region'][1] + '</li>'
         c_origin = '<ul>' + c_origin + '</ul>' if c_origin else ''
-        c_region = '<ul>' + c_region + '</ul>' if c_region else ''
+        c_region = '<ul lang="' + c_lang + '">' + c_region + '</ul>' if c_region else ''
 
         template["song"] = []
         template["announcement"]["content"]["origin_text"] = a_origin

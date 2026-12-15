@@ -52,6 +52,20 @@
     filter: brightness(1.1);
 }
 
+.info_translation {
+    display: flex;
+    align-items: center;
+    border-radius: 5px;
+    padding: 20px 15px;
+    gap: 15px;
+    background-color: #cba135;
+}
+
+.info_translation:hover {
+    cursor: pointer;
+    filter: brightness(1.1);
+}
+
 .info_content {
     flex-grow: 1;
     outline: none;
@@ -173,6 +187,7 @@
     </div>
 
 <div id="clipboard" style="display:none"></div>
+<div id="dialog"></div>
 {% endblock %}
 
 {% block extra_js %}
@@ -180,9 +195,10 @@
 <script>
     let content = [];
     let current_week;
-    id = {{ id|safe }};
+    let id = {{ id|safe }};
     let d = new Date();
     const sundays = [];
+    var textarea_info = '';
     getSundays(new Date().getFullYear());
 
 
@@ -214,6 +230,108 @@
                 // To save to the database, we need to add an AJAX call here to send the new order to the API.
             }
         });
+
+        // init dialog
+        $dialog = $("#dialog").dialog({
+            autoOpen: false,
+            title: 'Translation',
+            width: 'auto',
+            position: {
+                my: "center top",
+                at: "center top+50",
+                of: window
+            },
+            buttons: [
+	           {
+	              id: "button-add",
+                  type: "button",
+                  text : 'Add',
+                  click: function() {
+                       add_translation();
+                       $dialog.dialog( "close" );
+                       get_info(id);
+                  }
+               }
+            ]
+        });
+
+    });
+
+    // Inline Translation Handler
+    $(document).on('click', '.translate-inline', function() {
+        let index = $(this).closest('.info_list').attr('name');
+        let item = content[index];
+        lang_list = item.translation.map(obj=>obj.lang);
+        url = API_URL + 'languages';
+        $.when( $.ajax( url ) ).then(function( response, textStatus, jqXHR ) {
+            if(response) {
+                response = response.filter(obj=> lang_list.indexOf(obj.lang) < 0);
+                textarea_info = item.info;
+                html = '<textarea id="xl_content" name="' + item.id + '" rows="5" cols="50">' + textarea_info + '</textarea>'
+                sel = '<select id="lang_list">';
+                $.each(response, function() {
+                    sel += '<option value=' + this.id + '>' + this.lang + '</option>';
+                });
+                sel += '</select>';
+                html += '<br/>' + sel;
+
+                $dialog.html(html);
+                $dialog.dialog('open');
+            }
+        });
+    });
+
+    // Language list change event
+    $(document).on('change', '#lang_list', function() {
+        lang_id = $(this).val();
+        if (lang_id==1) { // zh-TW
+            url = 'https://translate.google.com/?sl=auto&tl=zh-TW&op=translate&text=' + textarea_info;
+            window.open(url, "_blank");
+        }
+        else if(lang_id==3) { // en
+            url = 'https://translate.google.com/?sl=auto&tl=en&op=translate&text=' + textarea_info;
+            window.open(url, "_blank");
+        }
+        else if(lang_id==4) { // pinyin
+            url = API_URL + 'translate';
+            $.ajax({
+                type: "post",
+                url: url,
+	            data: JSON.stringify({'text': textarea_info, 'target': 'pinyin', 'pinyin': 0}),
+                contentType: "application/json",
+                dataType: 'json',
+                complete: function(response) {
+          	        if(response.status==200) {
+                        $('#xl_content').val(response.responseText);
+                    }
+                }
+            });
+        }
+        else {
+            $('#xl_content').val(textarea_info);
+        }
+    });
+
+    // Translation Delete Handler
+    $(document).on('click', '.delete-xl', function() {
+        let info_id = $(this).closest('.info_translation').attr('name');
+        if(confirm("Are you sure you want to delete this item?")) {
+            url = API_URL + 'info/translate';
+            $('#loading').show();
+            $.ajax({
+                type: "delete",
+                url: url,
+	            data: JSON.stringify({'id': info_id}),
+                contentType: "application/json",
+                dataType: 'json',
+                complete: function(response) {
+          	        if(response.status==200) {
+                        get_info(id);
+                    }
+                    $('#loading').hide();
+                }
+            });
+        }
     });
 
     // Inline Delete Handler
@@ -241,9 +359,7 @@
     });
 
     $('#copyall').on('click', function() {
-        d1 = current_week;
-        d2 = sundays[sundays.indexOf(current_week)-1];
-        url = API_URL + 'info/duplicate?d1=' + d1 + '&d2=' + d2;
+        url = API_URL + 'info/duplicate?d1=' + id + '&d2=' + (id-1);
         $('#loading').show();
         $.when( $.ajax( url ) ).then(function( response, textStatus, jqXHR ) {
             if(response) {
@@ -262,6 +378,26 @@
             console.log('Copying to clipboard was successful!');
         }).catch(function(err) {
             console.error('Could not copy text: ', err);
+        });
+    });
+
+    $(document).on('blur', '.info_content_translation', function() {
+        tt = $(this).text();
+        let info_id = $(this).closest('.info_translation').attr('name');
+        url = API_URL + 'info/translate';
+        $('#loading').show();
+        $.ajax({
+            type: "put",
+            url: url,
+	        data: JSON.stringify({'id': info_id, 'content': tt}),
+            contentType: "application/json",
+            dataType: 'json',
+            complete: function(response) {
+                if(response.status==200) {
+                    get_info(id);
+                }
+                $('#loading').hide();
+            }
         });
     });
 
@@ -309,7 +445,6 @@
         $('.empty-state').remove(); // Clear empty state if present
         let newIndex = content.length;
         $("#content").append('<div name="' + newIndex + '" class="info_list announcement"><i class="fa fa-bars drag-handle" title="Drag to reorder"></i><span class="info_content" contenteditable="true" spellcheck="true" autocorrect="on" autocapitalize="sentences"></span><i class="fa fa-trash-o delete-inline" title="Delete"></i></div>');
-        // $("#content").append('<div name="' + newIndex + '" class="info_list announcement"><span class="info_content" contenteditable="true" spellcheck="true" autocorrect="on" autocapitalize="sentences"></span><i class="fa fa-trash-o delete-inline" title="Delete"></i></div>');
         $("#content .info_list").last().find('span').focus();
         content.push({'id': -1, 'info': 'New Announcement', 'type': 'announcement', 'date': current_week});
     });
@@ -318,10 +453,28 @@
         $('.empty-state').remove(); // Clear empty state if present
         let newIndex = content.length;
         $("#content").append('<div name="' + newIndex + '" class="info_list caring"><i class="fa fa-bars drag-handle" title="Drag to reorder"></i><span class="info_content" contenteditable="true" spellcheck="true" autocorrect="on" autocapitalize="sentences"></span><i class="fa fa-trash-o delete-inline" title="Delete"></i></div>');
-        // $("#content").append('<div name="' + newIndex + '" class="info_list caring"><span class="info_content" contenteditable="true" spellcheck="true" autocorrect="on" autocapitalize="sentences"></span><i class="fa fa-trash-o delete-inline" title="Delete"></i></div>');
         $("#content .info_list").last().find('span').focus();
         content.push({'id': -1, 'info': 'New Prayer Request', 'type': 'caring', 'date': current_week});
     });
+
+    function add_translation() {
+        xl = $("#xl_content").val();
+        info_id = $('#xl_content').attr('name');
+        lang_id = $('#lang_list').val();
+        url = API_URL + 'info/translate';
+        $.ajax({
+            type: "post",
+            url: url,
+	        data: JSON.stringify({'id': info_id, 'content': xl, 'lang': lang_id}),
+            contentType: "application/json",
+            dataType: 'json',
+            complete: function(response) {
+          	    if(response.status==200) {
+          	        return true;
+                }
+            }
+        });
+    }
 
     function getSundays(year) {
         var i = year-1;
@@ -348,9 +501,10 @@
         }
     }
 
-    function get_info(id) {
+    function get_info(info_id) {
         $('#loading').show();
-        url = API_URL + 'info/'+id;
+        url = API_URL + 'info/'+info_id;
+        id = info_id;
         $.when( $.ajax( url ) ).then(function( response, textStatus, jqXHR ) {
             if(response) {
                 content = response;
@@ -358,8 +512,12 @@
                 i = 0;
                 $.each(content, function() {
                     if (this.info) {
-                        html += '<div name="' + i + '" class="info_list ' + this.type + '"  title="' + this.type + '"><i class="fa fa-bars drag-handle" title="Drag to reorder"></i><span class="info_content" contenteditable="true" spellcheck="true" autocorrect="on" autocapitalize="sentences">' + this.info + '</span><i class="fa fa-trash-o delete-inline" title="Delete"></i></div>';
-                        // html += '<div name="' + i + '" class="info_list ' + this.type + '"  title="' + this.type + '"><span class="info_content" contenteditable="true" spellcheck="true" autocorrect="on" autocapitalize="sentences">' + this.info + '</span><i class="fa fa-trash-o delete-inline" title="Delete"></i></div>';
+                        html += '<div name="' + i + '" class="info_list ' + this.type + '"  title="' + this.type + '"><i class="fa fa-bars drag-handle" title="Drag to reorder"></i><span class="info_content" contenteditable="true" spellcheck="true" autocorrect="on" autocapitalize="sentences">' + this.info + '</span><i class="fa fa-trash-o delete-inline" title="Delete"></i><i class="fa fa-language translate-inline" title="Add Translation"></i></div>';
+                        if (this.translation) {
+                            $.each(this.translation, function() {
+                                html += '<div name="' + this.id + '" class="info_translation">' + this.lang + '<span class="info_content_translation" contenteditable="true" spellcheck="true" autocorrect="on" autocapitalize="sentences">' + this.content + '</span><i class="fa fa-trash-o delete-xl" title="Delete"></i></div>';
+                            });
+                        }
                         i++;
                     }
                 });
