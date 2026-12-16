@@ -1042,3 +1042,20 @@ def get_api_key(name):
 
 def run_sql(sql):
     return dB.run(sql)
+
+def add_translation_table():
+    sql = 'create table translation (id INTEGER PRIMARY KEY, content TEXT, ref_table TEXT, ref_id int, lang int)'
+    try:
+        dB.run(sql)
+        print('translation table created')
+        sql = 'delete from info where content is null'
+        dB.run(sql)
+        print('clean empty record from info')
+        sql = 'create table languages (id INTEGER PRIMARY KEY, lang TEXT, base TEXT, notes TEXT, main int DEFAULT 0, inused int DEFAULT 1)'
+        dB.run(sql)
+        print('language table created')
+        sql = 'insert into languages(lang, base, notes, main) values("zh", "zh", "Traditional Chinese", 1), ("zh-TW", "zh", "Taiwanese", 0), ("en", "en", "English", 0), ("pinyin", "en", "Pinyin", 0)'
+        dB.run(sql)
+        print("language record created")
+    except Exception as e:
+        print(e)
