@@ -236,7 +236,7 @@
 {% endblock %}
 
 {% block extra_js %}
-<script>
+<script nonce="{{ csp_nonce }}">
     // variables
     let worship = {};
     //let previous;

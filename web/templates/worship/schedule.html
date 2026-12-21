@@ -114,10 +114,12 @@ display:block;
 {% endblock %}
 
 {% block extra_js %}
-<script>
+<script nonce="{{ csp_nonce }}">
     let team = {{ team|tojson }};
     let booked = {{ booked|tojson }};
     let marked = {{ marked|tojson }};
+    const canEditSchedule = {{ can('schedule.edit')|tojson }};
+    const canMarkAvailability = {{ can('schedule.availability.self')|tojson }};
     let sunday = "{{ sunday|safe }}";
     let roles = ['', 'Lead', 'Co-lead', 'Piano']
 
@@ -129,7 +131,7 @@ display:block;
 
     const secondFunction = async () => {
         const result = await get_info();
-        if(window.verifiedUser && window.verifiedUser.kind === 'member') {
+        if(canMarkAvailability && window.verifiedUser && window.verifiedUser.kind === 'member') {
             d2 = new Date();
             $('.sunday').each(function() {
                 if ($(this).text() != 'Role') {
@@ -152,6 +154,11 @@ display:block;
     }
 
     function populate_options(person, d, role) {
+        if (!canEditSchedule) {
+            // Public viewers can read assigned names without an editable candidate list.
+            const value = person ? (person.name || '') + (person.name_2 ? ' (' + person.name_2 + ')' : '') : 'N/A';
+            return $('<div class="user">').text(value)[0].outerHTML;
+        }
         dd = new Date();
         d1 = new Date(d.replace('-','/'));
         if (dd > d1) {
@@ -232,7 +239,7 @@ display:block;
 
     $(document).on('click', 'input[type=checkbox]', function() {
         const user = window.verifiedUser;
-        if (!user || user.kind !== 'member') return;
+        if (!canMarkAvailability || !user || user.kind !== 'member') return;
         const checkbox = $(this);
         const mark = checkbox.is(':checked') ? 1 : 0;
         const date = checkbox.parent().text();
@@ -251,6 +258,7 @@ display:block;
     });
 
     $(document).on('change', '.roster', function() {
+        if (!canEditSchedule) return;
         pre = $(this).data("init");
         id = $(this).val();
         inst_id = $(this).data("role_id");
@@ -298,6 +306,7 @@ display:block;
     });
 
     $(document).on('click', '.clear-user', function() {
+        if (!canEditSchedule) return;
         if(!confirm("Are you sure?")) {
             return false;
         }

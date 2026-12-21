@@ -151,6 +151,7 @@ The app is organized around a few main sections. The route map below matches the
 | `/admin/people` | `admin/people.html` | Team management and assignments |
 | `/admin/calendar` | `admin/calendar.html` | Calendar and scheduling overview |
 | `/admin/report/<id>` | `admin/report_pdf.html` | Weekly report generation |
+| `/admin/permissions` | `admin/permissions.html` | Superuser account and role management |
 | `/files` | `files.html` | Exported JSON and slide files |
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
@@ -158,7 +159,9 @@ The app is organized around a few main sections. The route map below matches the
 ## Usage
 
 Member sign-in uses email codes from the notification mailbox; AV has a separate
-username/password login. Public browsing remains available. See
+username/password login with the same Worship permissions. Named accounts can hold
+multiple roles, with Deacon and Superuser granting additional access. Public browsing
+remains available. See
 [Login setup and operation](AUTHENTICATION.md) for Gmail environment settings,
 Worship Team imports, remembered sessions, account maintenance, and deployment checks.
 

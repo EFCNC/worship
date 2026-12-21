@@ -1,0 +1,135 @@
+{% extends 'base.html' %}
+{% block page_title %}Permissions - Worship Manager{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/permissions.css') }}">
+{% endblock %}
+{% block content %}
+<div class="permissions-page">
+    <h1>Permissions</h1>
+    <p>Assign one or more roles to each account. Their permissions are combined automatically.</p>
+    {% if error %}<p class="permissions-error" role="alert">{{ error }}</p>{% endif %}
+    {% if saved %}<p class="permissions-success" role="status">Permissions updated.</p>{% endif %}
+
+    <section class="permissions-section" aria-labelledby="accounts-heading">
+        <h2 id="accounts-heading">Login accounts</h2>
+        <label for="account-search">Search accounts</label>
+        <input type="search" id="account-search" placeholder="Name, email or username" autocomplete="off">
+        <div class="permissions-table-wrap">
+            <table class="permissions-table">
+                <thead><tr><th scope="col">Account</th><th scope="col">Roles</th><th scope="col">Access</th><th scope="col">Actions</th></tr></thead>
+                <tbody>
+                    {% for account in accounts %}
+                    <tr class="permission-account">
+                        <td>
+                            <strong>{{ account.name }}</strong><br>
+                            <small>{{ account.email or account.username }}{% if account.kind == 'av' %} · Shared AV account{% endif %}</small><br>
+                            <small>{{ 'Active' if account.enabled else 'Disabled' }}</small>
+                        </td>
+                        <td>
+                            <form id="roles-{{ account.id }}" method="post">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" name="account_id" value="{{ account.id }}">
+                                <input type="hidden" name="version" value="{{ account.version }}">
+                                <fieldset class="permissions-roles">
+                                    <legend class="permissions-visually-hidden">Roles for {{ account.name }}</legend>
+                                    {% for role, label in role_labels.items() %}
+                                    <label><input type="checkbox" name="roles" value="{{ role }}" {% if role in account.roles %}checked{% endif %} {% if account.kind == 'av' and role != 'worship' %}disabled{% endif %}> {{ label }}</label>
+                                    {% endfor %}
+                                </fieldset>
+                            </form>
+                        </td>
+                        <td>
+                            <details>
+                                <summary>{{ account.effective|length }} permissions</summary>
+                                <ul>{% for permission in account.effective %}<li>{{ permission|replace('.', ' · ')|replace('_', ' ') }}</li>{% else %}<li>Public browsing only</li>{% endfor %}</ul>
+                            </details>
+                        </td>
+                        <td class="permissions-actions">
+                            <button form="roles-{{ account.id }}" name="action" value="roles">Save roles</button>
+                            {% if account.enabled %}<button class="permission-disable" form="roles-{{ account.id }}" name="action" value="disable">Disable</button>{% else %}<button form="roles-{{ account.id }}" name="action" value="enable">Enable</button>{% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <p id="account-empty" hidden role="status">No accounts match your search.</p>
+    </section>
+
+    <section class="permissions-section" aria-labelledby="provision-heading">
+        <h2 id="provision-heading">Create a member account</h2>
+        <p>Choose a person from the congregation roster and enter their confirmed login email.</p>
+        <form class="permissions-create" method="post">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label for="roster-search">Find a roster member</label>
+            <input type="search" id="roster-search" placeholder="Name or email" autocomplete="off">
+            <label for="roster-person">Person</label>
+            <select id="roster-person" name="team_id" required>
+                <option value="">Choose a roster member</option>
+                {% for person in people %}<option value="{{ person.user_id }}" data-email="{{ person.email or '' }}">{{ person.name or person.name_2 or 'Member' }} ({{ person.user_id }})</option>{% endfor %}
+            </select>
+            <label for="login-email">Login email</label>
+            <input id="login-email" name="email" type="email" maxlength="254" required autocomplete="off">
+            <fieldset class="permissions-roles">
+                <legend>Initial roles</legend>
+                {% for role, label in role_labels.items() %}<label><input type="checkbox" name="roles" value="{{ role }}"> {{ label }}</label>{% endfor %}
+            </fieldset>
+            <button name="action" value="provision" type="submit">Create account</button>
+        </form>
+    </section>
+
+    <section class="permissions-section" aria-labelledby="audit-heading">
+        <h2 id="audit-heading">Recent permission changes</h2>
+        <div class="permissions-table-wrap">
+            <table class="permissions-table">
+                <thead><tr><th scope="col">Time</th><th scope="col">Changed by</th><th scope="col">Account</th><th scope="col">Action</th><th scope="col">Previous roles</th><th scope="col">Roles after change</th></tr></thead>
+                <tbody>
+                    {% for event in audit %}
+                    <tr><td>{{ event.when }}</td><td>{{ event.actor }}</td><td>{{ event.target }}</td><td>{{ event.action|capitalize }}</td><td>{{ event.before }}</td><td>{{ event.after }}</td></tr>
+                    {% else %}<tr><td colspan="6">No permission changes recorded.</td></tr>{% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script nonce="{{ csp_nonce }}">
+    const accountSearch = document.getElementById('account-search');
+    const accountRows = [...document.querySelectorAll('.permission-account')];
+    accountSearch.addEventListener('input', () => {
+        const query = accountSearch.value.trim().toLowerCase();
+        let visible = 0;
+        for (const row of accountRows) {
+            row.hidden = !row.cells[0].textContent.toLowerCase().includes(query);
+            if (!row.hidden) visible++;
+        }
+        document.getElementById('account-empty').hidden = visible !== 0;
+    });
+    const rosterPerson = document.getElementById('roster-person');
+    const rosterOptions = [...rosterPerson.options].slice(1);
+    document.getElementById('roster-search').addEventListener('input', event => {
+        const query = event.target.value.trim().toLowerCase();
+        const selected = rosterPerson.value;
+        rosterPerson.replaceChildren(new Option('Choose a roster member', ''));
+        for (const option of rosterOptions) {
+            if (`${option.textContent} ${option.dataset.email}`.toLowerCase().includes(query)) {
+                rosterPerson.append(option.cloneNode(true));
+            }
+        }
+        if ([...rosterPerson.options].some(option => option.value === selected)) {
+            rosterPerson.value = selected;
+        } else {
+            document.getElementById('login-email').value = '';
+        }
+    });
+    rosterPerson.addEventListener('change', event => {
+        document.getElementById('login-email').value = event.target.selectedOptions[0]?.dataset.email || '';
+    });
+    document.querySelectorAll('.permission-disable').forEach(button => {
+        button.addEventListener('click', event => {
+            if (!window.confirm('Disable this account and revoke all its sessions?')) event.preventDefault();
+        });
+    });
+</script>
+{% endblock %}

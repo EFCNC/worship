@@ -8,7 +8,7 @@
     --primary-color: #1abc9c;
     --primary-color-dark: color-mix(in oklab, var(--primary-color), black 30%);
     --secondary-color: #c85550;
-    --tertiary-color: #826fee;
+    --tertiary-color: #6e58cf;
     --text-light: #ffffff;
     --text-dark: #000000;
     --text-muted: #666666;

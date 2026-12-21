@@ -15,7 +15,7 @@
     <script src="/static/vendor/jquery/jquery.ui.touch-punch.min.js"></script>
     <script src="/static/js/worship.js"></script>
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <script>
+    <script nonce="{{ csp_nonce }}">
         window.verifiedUser = {{ verified_user|tojson }};
         $.ajaxPrefilter(function(options, originalOptions, xhr) {
             if (!options.crossDomain && !/^(GET|HEAD|OPTIONS)$/i.test(options.type)) {
@@ -58,7 +58,7 @@
     </main>
 
     <!-- Global Scripts -->
-    <script>
+    <script nonce="{{ csp_nonce }}">
         // Active Tab Logic - runs for all pages
         document.addEventListener('DOMContentLoaded', function() {
             const currentPath = window.location.pathname;
@@ -83,7 +83,7 @@
 
     <!-- Page-Specific Scripts -->
     {% block extra_js %}{% endblock %}
-    <script>
+    <script nonce="{{ csp_nonce }}">
         document.querySelectorAll('.auth-card form').forEach(function(form) {
             form.addEventListener('submit', function(event) {
                 if (form.getAttribute('aria-busy') === 'true') {

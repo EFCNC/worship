@@ -26,15 +26,26 @@
     </button>
 
     <nav class="navigation" id="main-nav">
+        {% if can('info.manage') %}
         <a href="{{ url_for('admin_info') }}">Info</a>
+        {% endif %}
+        {% if can('people.view') %}
         <a href="{{ url_for('admin_people') }}">People</a>
+        {% endif %}
+        {% if can('calendar.manage') %}
         <a href="{{ url_for('admin_calendar') }}">Calendar</a>
+        {% endif %}
+        {% if can('reports.manage') %}
         <a href="{{ url_for('admin_report', id = worship_id) }}">Reports</a>
+        {% endif %}
+        {% if can('permissions.manage') %}
+        <a href="{{ url_for('permissions.manage') }}">Permissions</a>
+        {% endif %}
     </nav>
 </header>
 
 <!-- Inline script to start image loading ASAP (before DOMContentLoaded) -->
-<script>
+<script nonce="{{ csp_nonce }}">
     (function() {
         // const currentPath = window.location.pathname.replace(/\/$/, ""); 
         // if (currentPath === '/admin') {

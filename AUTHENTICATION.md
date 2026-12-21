@@ -10,8 +10,9 @@ public browsing remains available and login shows a setup-pending message. Live
 Gmail delivery and production HTTPS/proxy configuration must be verified before rollout.
 Local credentials, databases, email captures and new tests are excluded from commits.
 
-All pages remain public. Member sign-in supplies verified identity for profile bubbles
-and personal availability. General page, roster and scheduling permissions are deferred.
+Public worship browsing remains available. Sign-in supplies verified identity, and
+role assignments determine access to editing, private congregation information and live
+slide control. Roles are stored in the authentication database and are combined per person.
 Legacy `user_id` and `user_name` cookies are ignored and removed.
 
 ## Server configuration
@@ -63,6 +64,7 @@ python -m flask --app web.index auth import-members
 python -m flask --app web.index auth list-accounts
 python -m flask --app web.index auth set-member-email TEAM_ID UNIQUE_EMAIL
 python -m flask --app web.index auth set-av AV_USERNAME
+python -m flask --app web.index auth bootstrap-superuser TEAM_ID UNIQUE_EMAIL
 python -m flask --app web.index auth disable ACCOUNT_ID
 ```
 
@@ -78,17 +80,53 @@ Accounts imported before this filtering change remain intact; use `list-accounts
 The explicit `set-member-email` command remains available for administrator-selected
 exceptions outside the group.
 Resolve ambiguous records with a unique login address and the explicit `set-member-email`
-command. Contact email edits in the public People page do not change login emails; use
+command. Contact email edits in the People page do not change login emails; use
 the maintenance command for that. Email changes, account disablement, and AV resets
 revoke existing sessions and pending codes. AV passwords are prompted twice, must have
 12–256 characters, and are stored with Werkzeug scrypt hashing.
 
-The public People API accepts only known roster/contact fields and cannot delete linked
+The restricted People API accepts only known roster/contact fields and cannot delete linked
 roster records. Public downloads are restricted to approved export types under `files/` and the
 administrator-configured worship/EasySlides export directories. Image
 uploads use sanitized filenames. `/API/query` is disabled unless **both**
 `AUTH_DEVELOPMENT=1` and `ALLOW_DEVELOPMENT_SQL=1` are explicitly configured; leave the
-SQL switch off for normal development too.
+SQL switch off for normal development too. It also requires an authenticated Superuser
+and a valid CSRF token.
+
+## Roles and Permissions panel
+
+| Feature | Guest | Worship / AV | Deacon | Superuser |
+| --- | --- | --- | --- | --- |
+| Worship notes, published schedules, songs, chords, sheets and public slide views | Yes | Yes | Yes | Yes |
+| Edit worship arrangements, songs, schedules and slides; control the live presentation | | Yes | | Yes |
+| Personal availability (named account only) | | Yes | | Yes |
+| Congregation directory, attendance, announcements, calendar and reports | | | Yes | Yes |
+| Create login accounts, assign roles, disable or enable accounts, inspect permissions history | | | | Yes |
+
+The first migration assigns Worship to existing eligible Worship Team accounts and the
+shared AV account. Existing named accounts outside that group receive public access only.
+No Deacon or Superuser roles are inferred automatically. Repeated imports do not restore
+roles explicitly removed in the Permissions panel. Shared AV credentials can hold only
+Worship and cannot submit personal availability without an individual identity.
+
+After deployment, run `auth list-accounts` and `auth import-members`, then use
+`auth bootstrap-superuser TEAM_ID UNIQUE_EMAIL` with a confirmed congregation roster ID
+and email address. This creates or elevates the first named Superuser. Sign in with
+an email code, then open **Admin → Permissions** to provision other congregation members
+and assign their roles. A member with Worship and Deacon has the combined access.
+The panel records role and account-status changes, revokes sessions and pending codes
+when access changes, and prevents removing or disabling the last active Superuser.
+
+Server maintenance commands also support the same account operations:
+
+```text
+python -m flask --app web.index auth provision-member TEAM_ID UNIQUE_EMAIL --role deacon
+python -m flask --app web.index auth set-roles ACCOUNT_ID --role worship --role deacon
+python -m flask --app web.index auth enable ACCOUNT_ID
+```
+
+`set-roles` replaces the complete set of roles. Leaving out the role options removes
+all privileged access. A disabled account must be enabled before it can sign in again.
 
 ## Local development and tests
 
@@ -108,11 +146,11 @@ sends real email or prints codes. Delete captures after testing. Capture mode an
 insecure cookies are rejected outside explicit development mode. Automated checks can
 inject a fake sender through `app.extensions['auth_sender']`.
 
-New authentication checks are intentionally kept in the ignored `.auth-tests/` folder,
-outside commits, as requested. They use temporary databases and fake delivery. Run them
-with `python .auth-tests/test_auth.py` on this checkout. Existing regression checks run
-with `python -m unittest discover -s tests -v` and
-`node --test tests/test_background_controls.cjs`.
+Local authentication and authorization checks are kept in the ignored `.auth-tests/`
+folder. They use temporary databases and fake delivery. The local regression copies
+`test_slide_refresh_authorized.py` and `test_background_controls_authorized.cjs` exercise
+the existing slide regressions with the POST/CSRF contract and template script nonces.
+The tracked slide tests still use the earlier API and template assumptions.
 
 ## Defaults
 
@@ -159,13 +197,17 @@ require the complete sender address, secure credential configuration and chosen 
 Back up the congregation and authentication databases before deployment. Deploy the
 shared templates and API together: personal availability now uses POST, and the old
 mutating GET is rejected (405). Refresh browser pages that were open before deployment.
-No broad page/action access controls are added; only verified personal availability and
-authentication data safeguards are enforced in this phase.
+The release also changes slide refresh/export and announcement duplication to POST,
+announcement deletion to DELETE, and live slide reset to POST. Privileged requests
+require CSRF tokens. Existing open presentation tabs must be reloaded so their Socket.IO
+connections identify their mode. Public display and musician connections are read-only.
 
 Configure the stable AUTH_SECRET, notification sender, Gmail app password, private auth
 database path and HTTPS/proxy scheme before live verification. All workers must share
 the same secret and authentication database. Re-run the repeatable member import against
-the intended roster and create AV credentials using the maintenance command.
+the intended roster, create AV credentials using the maintenance command and bootstrap
+the first Superuser before testing private pages. Verify each role individually, a
+combined-role account, login revocation, direct API calls and read-only public slide views.
 
 If verification fails, stop rollout and revert the integration release to the previous
 revision, keeping protected database backups. Existing schema creation is additive; do

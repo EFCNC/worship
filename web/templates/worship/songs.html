@@ -399,7 +399,7 @@
 {% block extra_js %}
 <script src="/static/js/config.js"></script>
 <script src="/static/js/bible.js"></script>
-<script>
+<script nonce="{{ csp_nonce }}">
 
     /* =================================
         Global Variables
@@ -409,7 +409,7 @@
     let songs_temp = JSON.parse(JSON.stringify(songs));
     let lyrics_raw = '';
     let worship_data = {{ w|tojson|safe }};
-    let worship_id = {{ id|safe }};
+    let worship_id = Number({{ id|tojson }});
     let worship_notes_temp = worship_data.notes || '';
     let worship = $('#worship');
 
@@ -534,8 +534,7 @@
             for (var i=0; i<bible.length; i++) {
                 var verse = bible[i].trim();
                 if (verse !== "") {
-                    var escapedVerse = verse.replace(/'/g, "\\'").replace(/"/g, '\\"');
-                    b += ' <a class="bible-link" href="javascript:void(0)" onclick="get_bible(show_verse, \'' + escapedVerse + '\'); return false;">' + verse + '</a>';
+                    b += ' <a class="bible-link" href="#" data-verse="' + escapeHtml(verse) + '">' + escapeHtml(verse) + '</a>';
                 }
             }
             return b;

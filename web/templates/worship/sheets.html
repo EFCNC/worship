@@ -62,8 +62,8 @@
 {% endblock %}
 
 {% block extra_js %}
-<script>
-  let sheets = {{ sheets|safe }};
+<script nonce="{{ csp_nonce }}">
+  let sheets = {{ sheets|tojson }};
   let index = 0;
   let key_index = 0;
   let root = '';
@@ -177,15 +177,16 @@
     }
   }
 
+  $(document).on('click', '#sheet_btns_container .type_btn', function() { load_sheet(this.name); });
   function load_sheet_btn(n) {
     data = sheets[n];
     let html = '';
     
     if(data.abc) {
-      html += '<button class="type_btn" name="abc" onclick="load_sheet(this.name)">Interact Sheet</button>';
+      html += '<button class="type_btn" name="abc">Interact Sheet</button>';
     }
     if(data.sheet) {
-      html += '<button class="type_btn" name="sheet" onclick="load_sheet(this.name)">Normal Sheet</button>';
+      html += '<button class="type_btn" name="sheet">Normal Sheet</button>';
     }
     $('#sheet_btns_container').html(html);
     

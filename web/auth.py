@@ -65,6 +65,8 @@ def init_auth(app):
         app.extensions['auth_mail_executor'] = ThreadPoolExecutor(max_workers=2, thread_name_prefix='auth-mail')
         app.extensions['auth_mail_slots'] = BoundedSemaphore(30)
     app.register_blueprint(auth)
+    from web.permissions import permissions
+    app.register_blueprint(permissions)
     app.before_request(load_identity)
     app.context_processor(auth_context)
     app.after_request(auth_response_headers)
@@ -97,6 +99,7 @@ def check_csrf():
 
 def load_identity():
     g.current_user = None
+    g.csp_nonce = secrets.token_urlsafe(24)
     if request.path.startswith('/static/'):
         return
     service = current_app.extensions.get('auth_store')
@@ -113,19 +116,27 @@ def load_identity():
 
 
 def auth_context():
+    from web.permissions import can
+    from app.permissions import effective_permissions
     user = getattr(g, 'current_user', None)
     # Expose only the display identity in page scripts, not login email/account IDs.
-    public_user = {'id': user['team_id'], 'name': user['name'], 'kind': user['kind']} if user else None
-    return {'current_user': user, 'verified_user': public_user, 'csrf_token': csrf_token}
+    public_user = {'id': user['team_id'], 'name': user['name'], 'kind': user['kind'],
+                   'permissions': sorted(effective_permissions(user))} if user else None
+    return {'current_user': user, 'verified_user': public_user, 'csrf_token': csrf_token,
+            'can': can, 'csp_nonce': getattr(g, 'csp_nonce', '')}
 
 
 def auth_response_headers(response):
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    if response.mimetype == 'text/html' and getattr(g, 'csp_nonce', None):
+        response.headers['Content-Security-Policy'] = (
+            f"script-src 'self' 'nonce-{g.csp_nonce}'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'"
+        )
     if request.blueprint == 'auth' or response.mimetype == 'text/html' or getattr(g, 'current_user', None):
         response.headers['Cache-Control'] = 'no-store'
         response.headers['Referrer-Policy'] = 'same-origin'
     if request.blueprint == 'auth':
         response.headers['X-Frame-Options'] = 'DENY'
-    response.headers['X-Content-Type-Options'] = 'nosniff'
     # Retire identity cookies left by the old profile picker.
     for name in ('user_id', 'user_name', 'marked_date'):
         if name in request.cookies:
@@ -195,10 +206,13 @@ def send_challenge(email, remember):
 def login():
     if request.method == 'GET':
         return render_template('auth/login.html', configured=bool(current_app.extensions.get('auth_store')))
-    email = normalize_email(request.form.get('email', ''))
+    submitted_email = request.form.get('email', '')
+    remember = request.form.get('remember') == 'on'
+    email = normalize_email(submitted_email)
     if not email:
-        return render_template('auth/login.html', configured=True, error='Enter one valid email address.'), 400
-    send_challenge(email, request.form.get('remember') == 'on')
+        return render_template('auth/login.html', configured=True, email=submitted_email[:254],
+                               remember=remember, error='Enter one valid email address.'), 400
+    send_challenge(email, remember)
     return redirect(url_for('auth.verify'))
 
 
@@ -301,6 +315,48 @@ def register_commands(app):
 
     @commands.command('list-accounts')
     def list_accounts():
-        with store().transaction() as con:
-            rows = [dict(row) for row in con.execute('SELECT id,kind,team_id,email,username,enabled FROM auth_accounts ORDER BY id')]
-        click.echo(json.dumps(rows, indent=2))
+        click.echo(json.dumps(store().list_accounts(), indent=2))
+
+    @commands.command('enable')
+    @click.argument('account_id', type=int)
+    def enable(account_id):
+        """Re-enable a known account without restoring previously removed roles."""
+        try:
+            store().enable(account_id)
+        except ValueError as exc:
+            raise click.ClickException(str(exc)) from None
+        click.echo('Account enabled. Existing role assignments are unchanged.')
+
+    @commands.command('bootstrap-superuser')
+    @click.argument('team_id', type=int)
+    @click.argument('email')
+    def bootstrap_superuser(team_id, email):
+        """Enroll the first named Superuser, or recover if none remain."""
+        try:
+            account_id = store().bootstrap_superuser(team_id, email)
+        except (ValueError, sqlite3.IntegrityError) as exc:
+            raise click.ClickException(str(exc)) from None
+        click.echo(f'Superuser enabled for account {account_id}. Previous sessions and codes are revoked.')
+
+    @commands.command('set-roles')
+    @click.argument('account_id', type=int)
+    @click.option('--role', 'roles', type=click.Choice(['worship', 'deacon', 'superuser']), multiple=True)
+    def set_roles(account_id, roles):
+        """Replace all application roles for an account (no flags removes all)."""
+        try:
+            store().set_roles(account_id, roles)
+        except (ValueError, sqlite3.IntegrityError) as exc:
+            raise click.ClickException(str(exc)) from None
+        click.echo('Account roles saved.')
+
+    @commands.command('provision-member')
+    @click.argument('team_id', type=int)
+    @click.argument('email')
+    @click.option('--role', 'roles', type=click.Choice(['worship', 'deacon', 'superuser']), multiple=True)
+    def provision_member(team_id, email, roles):
+        """Create a named login for a roster member and assign explicit roles."""
+        try:
+            account_id = store().provision_member(team_id, email, roles)
+        except (ValueError, sqlite3.IntegrityError) as exc:
+            raise click.ClickException(str(exc)) from None
+        click.echo(f'Created account {account_id}.')

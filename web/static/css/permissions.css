@@ -1,0 +1,37 @@
+.permissions-page { max-width: 1100px; margin: 0 auto; }
+.permissions-section {
+    padding: var(--spacing-lg);
+    margin: var(--spacing-lg) 0;
+    background: var(--bg-white);
+    border: 1px solid var(--border-color);
+    border-radius: var(--border-radius-lg);
+}
+.permissions-section h2 { margin-top: 0; }
+.permissions-table-wrap { overflow-x: auto; margin-top: var(--spacing-md); }
+.permissions-table { border-collapse: collapse; width: 100%; }
+.permissions-table th, .permissions-table td {
+    text-align: left;
+    vertical-align: top;
+    padding: var(--spacing-sm) var(--spacing-md);
+    border-bottom: 1px solid var(--border-color);
+    overflow-wrap: anywhere;
+}
+.permissions-table th { background: var(--bg-light); }
+.permissions-roles { display: flex; flex-wrap: wrap; gap: var(--spacing-sm); border: 0; margin: 0; padding: 0; }
+.permissions-roles label { display: inline-flex; align-items: center; gap: var(--spacing-xs); white-space: nowrap; min-height: 32px; }
+.permissions-actions button { display: block; margin-bottom: var(--spacing-sm); white-space: nowrap; }
+.permissions-page button { min-height: 40px; background: #107561; }
+.permissions-page .permission-disable { color: #9b1717; background: #fff; border: 1px solid #b71c1c; }
+.permissions-create { display: grid; gap: var(--spacing-sm); max-width: 520px; }
+.permissions-create button { justify-self: start; }
+.permissions-page input:focus-visible, .permissions-page select:focus-visible, .permissions-page button:focus-visible,
+.permissions-page summary:focus-visible { outline: 3px solid #107561; outline-offset: 2px; }
+.permissions-error, .permissions-success { padding: var(--spacing-md); border-radius: var(--border-radius); }
+.permissions-error { color: #9b1717; background: #fff0f0; border: 1px solid #b71c1c; }
+.permissions-success { color: #105648; background: #edf8f5; }
+.permissions-visually-hidden { position: absolute; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; width: 1px; height: 1px; }
+@media (max-width: 600px) {
+    .permissions-section { padding: var(--spacing-md); }
+    .permissions-table td, .permissions-table th { min-width: 110px; }
+    .permissions-roles { flex-direction: column; align-items: flex-start; }
+}

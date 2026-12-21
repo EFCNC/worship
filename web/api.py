@@ -9,6 +9,42 @@ import os
 api = Blueprint('api', __name__, template_folder='templates')
 ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif'}
 
+
+def _authorize(permission, *, mutation=False):
+    from web.permissions import require_permission
+    require_permission(permission)
+    if mutation:
+        from web.auth import check_csrf
+        check_csrf()
+
+
+def _numeric_id(value):
+    if not value or len(value) > 19 or not value.isascii() or not value.isdecimal():
+        abort(400)
+    number = int(value)
+    if number > 9223372036854775807:
+        abort(400)
+    return number
+
+
+def _song_fields(content, *, editing=True):
+    allowed = {'title', 'author', 'lang', 'lang_2', 'song_key', 'sequence', 'bible_verse',
+               'lyricist', 'book', 'copyright', 'ccli', 'content', 'video', 'score', 'abc'}
+    if editing:
+        allowed.add('bible')
+    if not isinstance(content, list):
+        abort(400)
+    for field in content:
+        if not isinstance(field, dict) or not isinstance(field.get('name'), str) or field['name'] not in allowed or 'value' not in field:
+            abort(400)
+        value = field['value']
+        if isinstance(value, list) and field['name'] in {'video', 'score', 'abc'}:
+            if any(not isinstance(item, str) for item in value):
+                abort(400)
+        elif isinstance(value, (dict, list)):
+            abort(400)
+    return content
+
 # Worship section
 @api.route("/worship/<id>/json", methods=["GET", "POST"])
 def edit_worship_json(id):
@@ -16,31 +52,44 @@ def edit_worship_json(id):
     :param id: worship_id
     :return: none
     '''
-    if request.method == 'GET':
-        return Tools.get_worship_json(id)
+    if request.method in ('GET', 'HEAD'):
+        return Tools.get_worship_json(_numeric_id(id))
+    _authorize('slides.edit', mutation=True)
     content = request.get_json()
     if content:
-        result = Tools.create_json(int(id), content)
+        result = Tools.create_json(_numeric_id(id), content)
         return result, 200
     return "No Json is provided", 400
 
-@api.route("/worship/<id>/edit", methods=["POST", "GET"])
+@api.route("/worship/<id>/edit", methods=["POST"])
 def edit_worship(id):
     '''
     :param id: worship_id
     :return: dB result
     '''
 
-    if request.method == 'POST':
-        content = request.get_json()
-        Utils.edit_songset(int(id), content)
-        return '', 200
-    result = Tools.create_json(int(id))
+    _authorize('worship.edit', mutation=True)
+    content = request.get_json(silent=True)
+    if not isinstance(content, list):
+        abort(400)
+    try:
+        result = Utils.edit_songset(_numeric_id(id), content)
+    except (TypeError, KeyError, ValueError):
+        abort(400)
+    if isinstance(result, Exception):
+        abort(500)
+    return '', 200
+
+
+@api.post('/worship/<id>/refresh')
+def refresh_worship(id):
+    _authorize('slides.edit', mutation=True)
+    result = Tools.create_json(_numeric_id(id))
     if result == '':
         return "No song is arranged", 500
     return result, 200
 
-@api.route("/worship/<id>/export")
+@api.route("/worship/<id>/export", methods=["POST"])
 def export(id):
     '''
     function allows slides to be export to html in the case when internet is down
@@ -48,32 +97,37 @@ def export(id):
     :return: return zip file name, so it can be downloaded
     '''
 
+    _authorize('slides.edit', mutation=True)
+    _numeric_id(id)
     try:
         result = Tools.create_html(id)
         return result, 200
-    except Exception as e:
-        return e, 500
+    except Exception:
+        return {'error': 'Presentation export failed'}, 500
 
 @api.route("/worship/<id>/preview")
 def preview(id):
-    slides = Utils.get_worship_songs(id)
+    slides = Utils.get_worship_songs(_numeric_id(id))
     return slides
 
-@api.route("/info/<id>")
+@api.route("/info/<int:id>")
 def get_info(id):
-    info = Utils.get_info(id)
-    return info
+    _authorize('info.manage')
+    return Utils.get_info(id)
 
 @api.route("/info/edit", methods=["POST"])
 def edit_info():
+    _authorize('info.manage', mutation=True)
     info = request.get_json()
     result = Utils.add_info(info)
     return result
 
 @api.route("/calendar/<id>", methods=["POST", "PUT", "GET"])
 def edit_calendar(id):
-    if request.method == 'GET':
-        return Utils.get_calendar_by_id(int(id))
+    if request.method in ('GET', 'HEAD'):
+        _authorize('calendar.manage')
+        return Utils.get_calendar_by_id(_numeric_id(id))
+    _authorize('calendar.manage', mutation=True)
     info = request.get_json()
     if request.method == 'PUT':
         column, calendar = Utils.add_calendar(info["date"])
@@ -81,18 +135,21 @@ def edit_calendar(id):
         column, calendar = Utils.update_calendar(id, info["date"], info["name"])
     return calendar
 
-@api.route("/info/duplicate")
+@api.route("/info/duplicate", methods=["POST"])
 def duplicate_info():
+    _authorize('info.manage', mutation=True)
     d1 = request.args.get('d1', None)
     d2 = request.args.get('d2', None)
     return Utils.duplicate_info(d1, d2)
 
-@api.route("/info/delete/<id>")
+@api.route("/info/delete/<id>", methods=["DELETE"])
 def del_info(id):
+    _authorize('info.manage', mutation=True)
     return Utils.del_info_by_id(id)
 
 @api.route("/upload",  methods=["POST"])
 def upload():
+    _authorize('slides.edit', mutation=True)
     if 'file' not in request.files:
         msg = 'No file part'
         return msg, 400
@@ -127,7 +184,7 @@ def download():
         if not target.is_absolute():
             target = project / target
         target = target.resolve()
-        roots = [(project / 'files').resolve()]
+        roots = [(project / 'files' / directory).resolve() for directory in ('json', 'html', 'pdf')]
         # The Files page also lists administrator-configured EasySlides and
         # JSON export folders, which may legitimately be outside the checkout.
         for section in ('worship', 'easyslides'):
@@ -146,6 +203,9 @@ def download():
             abort(404)
     except (OSError, ValueError):
         abort(404)
+    # The saved report directory is distinct from the public presentation exports.
+    if target.is_relative_to((project / 'files' / 'pdf').resolve()) or target.suffix.lower() == '.pdf':
+        _authorize('reports.manage')
     return send_file(target, as_attachment=True)
 
 # Song section
@@ -156,13 +216,15 @@ def get_song(id):
     :return: return song content
     '''
     if request.method == "POST":
-        song = request.get_json()
+        _authorize('songs.edit', mutation=True)
+        song = _song_fields(request.get_json(silent=True))
         result = Utils.edit_song(id, song)
         return result
-    if request.method == "GET":
+    if request.method in ('GET', 'HEAD'):
         content = Utils.get_song_by_id(id)
         return content
     if request.method == "DELETE":
+        _authorize('songs.edit', mutation=True)
         return Utils.delete_song_by_id(id)
 
 @api.route("/songs")
@@ -185,7 +247,7 @@ def get_song_ranking(days, yes=None):
     :param days: ranking within days
     :return: return list of songs
     '''
-    content = Utils.get_songs_para(days, yes)
+    content = Utils.get_songs_para(_numeric_id(days), yes)
     return content
 
 @api.route("/song/add", methods=["POST"])
@@ -195,8 +257,11 @@ def add_song():
     :return: 400 when title already in current dB
     '''
 
-    song = request.get_json()
+    _authorize('songs.edit', mutation=True)
+    song = _song_fields(request.get_json(silent=True), editing=False)
     title = next((x['value'] for x in song if x['name'] == 'title'), None)
+    if not isinstance(title, str) or not title.strip():
+        abort(400)
     result = Utils.get_song_by_title(title)
     if result:
         return "{} already exist".format(title), 400
@@ -216,13 +281,17 @@ def music_1(id):
 @api.route("/groups", methods=["GET", "POST"])
 def get_groups():
     if request.method == "POST":
-        data = request.get_json()
+        _authorize('people.edit', mutation=True)
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict) or not {'id', 'add', 'remove'}.issubset(data):
+            abort(400)
         try:
-            Utils.update_groups(data['id'], data['add'], data['remove'])
+            Utils._update_groups(_numeric_id(str(data['id'])), data['add'], data['remove'])
             return Utils.get_teams()
-        except Exception as e:
-            return e, 400
+        except (TypeError, ValueError):
+            abort(400)
     details = request.args.get('details', None)
+    _authorize('people.view')
     groups = Utils.get_groups(details)
     return groups, 200
 
@@ -253,6 +322,7 @@ def edit_sermon(id):
     :id: worship id
     '''
     if request.method == 'POST':
+        _authorize('worship.edit', mutation=True)
         sermon_data = request.get_json()
         Utils.update_sermon(sermon_data)
         return "good"
@@ -296,6 +366,7 @@ def arrange_team(id):
     :return: available team member, role, and current roster
     '''
 
+    _authorize('schedule.edit')
     content = Utils.get_worship_teams(id)
     return {'team': content[0], 'inst': content[1], 'roster': content[2], 'marked': content[3]}
 
@@ -308,6 +379,7 @@ def edit_people(id=None):
     :param json data with col name and new value
     :return 200
     '''
+    _authorize('people.edit', mutation=request.method not in ('GET', 'HEAD'))
     if id is None or not id.isascii() or not id.isdecimal():
         return {'error': 'Provide a roster ID'}, 400
     if request.method not in ('POST', 'DELETE'):
@@ -383,6 +455,8 @@ def save_report(id):
     :PUT: html content
     '''
 
+    _authorize('reports.manage', mutation=True)
+    _numeric_id(id)
     content = request.get_json()
     Tools.save_report(id, content['html'])
     return "Report Saved", 200
@@ -395,6 +469,7 @@ def edit_roles(dd):
     :POST: update team/role/date
     '''
 
+    _authorize('schedule.edit', mutation=True)
     content = request.get_json(silent=True)
     if not isinstance(content, dict):
         abort(400)
@@ -422,13 +497,12 @@ def mark_user(id):
     :param date: worship date
     :return: nothing, if error return 500
     '''
-    from web.auth import check_csrf
+    _authorize('schedule.availability.self', mutation=True)
     user = getattr(g, 'current_user', None)
     if not user or user['kind'] != 'member':
-        return {'error': 'Sign in as a member to update your availability'}, 401
+        return {'error': 'Sign in as a member to update your availability'}, 403
     if str(user['team_id']) != id:
         abort(403)
-    check_csrf()
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
         abort(400)
@@ -443,13 +517,16 @@ def mark_user(id):
 
 @api.route("/rollcall/<id>", methods=["POST", "GET"])
 def edit_rollcall(id):
-    if request.method == "GET":
+    if request.method in ('GET', 'HEAD'):
         group = request.args.get('group', None)
         if group:
+            _authorize('reports.manage')
             total1, present1 = Utils.get_present_by_group(int(id) - 1)
             total2, present2 = Utils.get_present_by_group(int(id) - 2)
             return [[total1, present1], [total2, present2]]
+        _authorize('people.view')
         return Utils.get_team_present(id), 200
+    _authorize('attendance.manage', mutation=True)
     data = request.get_json()
     r = Utils.update_rollcall(id, data)
     if r[1] == 200:
@@ -458,6 +535,7 @@ def edit_rollcall(id):
 
 @api.route("/translate", methods=["POST"])
 def translate():
+    _authorize('worship.edit', mutation=True)
     content = request.get_json()
     if 'text' not in content:
         return "Please provide text in the POST", 400
@@ -470,11 +548,15 @@ def translate():
         return Tools.get_pinyin(q, pinyin)
     return Tools.get_translation(q, target)
 
-@api.route("/query", methods=["GET"])
+@api.route("/query", methods=["POST"])
 def sql():
     if not (current_app.config.get('AUTH_DEVELOPMENT') and current_app.config.get('ALLOW_DEVELOPMENT_SQL')):
         abort(404)
-    sql = request.args.get('sql', None)
+    _authorize('permissions.manage', mutation=True)
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or not isinstance(data.get('sql'), str):
+        abort(400)
+    sql = data['sql']
     return Utils.run_sql(sql)
 
 def __allowed_file(filename):

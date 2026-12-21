@@ -1,4 +1,6 @@
     <title>Presentation View</title>
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <meta name="presentation-mode" content="{{ mode }}">
     <link rel="stylesheet" href="/static/vendor/reveal/reset.css">
 	<link rel="stylesheet" href="/static/vendor/reveal/reveal.css">
 	<link rel="stylesheet" href="/static/vendor/reveal/theme/black.css">
@@ -39,7 +41,7 @@
             padding-top: 20px;
         }
     </style>
-    <script>
+    <script nonce="{{ csp_nonce }}">
 
     // init data from flask
         presentation = {{ presentation|tojson }};

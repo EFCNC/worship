@@ -8,24 +8,38 @@
 
 {% block content %}
     <div class="menu-container">
+        {% if can('info.manage') %}
         <a href="{{ url_for('admin_info') }}" class="menu-card">
             <i class="fa-solid fa-circle-info"></i>
             <span>Info</span>
         </a>
+        {% endif %}
 
+        {% if can('people.view') %}
         <a href="{{ url_for('admin_people') }}" class="menu-card">
             <i class="fa-solid fa-users"></i>
             <span>People</span>
         </a>
+        {% endif %}
 
+        {% if can('calendar.manage') %}
         <a href="{{ url_for('admin_calendar') }}" class="menu-card">
             <i class="fa-solid fa-calendar-days"></i>
             <span>Calendar</span>
         </a>
+        {% endif %}
 
+        {% if can('reports.manage') %}
         <a href="{{ url_for('admin_report', id=id) }}" class="menu-card">
             <i class="fa-solid fa-file-invoice"></i>
             <span>Reports</span>
         </a>
+        {% endif %}
+        {% if can('permissions.manage') %}
+        <a href="{{ url_for('permissions.manage') }}" class="menu-card">
+            <i class="fa-solid fa-user-shield"></i>
+            <span>Permissions</span>
+        </a>
+        {% endif %}
     </div>
 {% endblock %}

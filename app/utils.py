@@ -201,24 +201,21 @@ def update_groups(id, groups):
         return e, 400
 
 def _update_groups(id, add, remove):
-    if remove:
-        sql = 'select group_id from groups where name in ('
-        for r in remove:
-            sql += '?,'
-        sql = sql[:-1]
-        sql += ')'
-        ids = dB.run_para(sql, remove)
-        ids = [x[0] for x in ids]
-        sql = 'delete from team_groups where user_id = ' + id + ' and group_id in ('
-        for i in ids:
-            sql += '?,'
-        sql = sql[:-1]
-        sql += ')'
-        dB.run_para(sql, ids)
-    if add:
-        sql = 'insert into team_groups(user_id, group_id) values (?, ?)'
-        for item in add:
-            r = dB.run_para(sql, [id, int(item)])
+    if not isinstance(add, list) or not isinstance(remove, list) or any(not isinstance(name, str) for name in remove):
+        raise ValueError('Invalid groups')
+    added_ids = [int(item) for item in add]
+    con = dB.open('worship.db')
+    try:
+        with con:
+            if remove:
+                placeholders = ','.join('?' for _ in remove)
+                con.execute('delete from team_groups where user_id = ? and group_id in '
+                            f'(select group_id from groups where name in ({placeholders}))', [id, *remove])
+            if added_ids:
+                con.executemany('insert into team_groups(user_id, group_id) values (?, ?)',
+                                [(id, item) for item in added_ids])
+    finally:
+        con.close()
 
 def update_rollcall(id, data):
     sql = 'delete from rollcall where worship_id = ? and user_id = ?'
@@ -290,11 +287,8 @@ def delete_team(id):
 
 def add_calendar(date):
     worship_id = get_worship_id(date)[0]
-    sql = 'insert into calendar(date, worship_id, item_id, content) values'
-    for x in range(1, 12):
-        sql += "('{}', {}, {}, ''),".format(date, worship_id, x)
-    sql = sql[:-1]
-    dB.run(sql)
+    sql = 'insert into calendar(date, worship_id, item_id, content) values ' + ','.join('(?, ?, ?, ?)' for _ in range(1, 12))
+    dB.run_para(sql, [value for item in range(1, 12) for value in (date, worship_id, item, '')])
     now = datetime.now()
     year = str(now.year)
     return get_calendar(year)
@@ -316,10 +310,11 @@ def update_calendar(id, date, name):
 
 def get_calendar(year=None):
     if year:
-        sql = 'select item_id, date, content from calendar where date like "{}%" order by date'.format(year)
+        sql = 'select item_id, date, content from calendar where date like ? order by date'
+        r1 = dB.run_para(sql, [str(year) + '%'])
     else:
         sql = 'select item_id, date, content from calendar order by date'
-    r1 = dB.run(sql)
+        r1 = dB.run(sql)
     r2 = dB.run('select name from item where id <12')
     column = [x[0] for x in r2]
     column.insert(0, '日期')
@@ -417,8 +412,8 @@ def get_song_by_id_(id, db_name):
 
 def get_songs_para(days, count=None):
     if count:
-        sql = "select count(*) count, s.title, s.song_id from presentation p inner join songs s on s.song_id = p.song_id where julianday('now') - julianday(p.scheduled_date) <= {} group by p.song_id order by count desc, s.title".format(days)
-        result = dB.run(sql)
+        sql = "select count(*) count, s.title, s.song_id from presentation p inner join songs s on s.song_id = p.song_id where julianday('now') - julianday(p.scheduled_date) <= ? group by p.song_id order by count desc, s.title"
+        result = dB.run_para(sql, [int(days)])
         content = []
         for r in result:
             content.append({'count': r[0], 'title': r[1], 'id': r[2]})
@@ -430,9 +425,9 @@ def get_songs_para(days, count=None):
                  (select group_concat(link, ';;;') from media m where m.song_id=s.song_id and m_type='score') as score,
                  (select group_concat(abc, ';;;') from media m where m.song_id=s.song_id and m_type='abc') as abc 
                  from presentation p inner join songs s on s.song_id = p.song_id 
-                 where julianday('now') - julianday(p.scheduled_date) <= {} 
-                 order by p.scheduled_date desc, s.title""".format(days)
-        result = dB.run(sql)
+                 where julianday('now') - julianday(p.scheduled_date) <= ?
+                 order by p.scheduled_date desc, s.title"""
+        result = dB.run_para(sql, [int(days)])
         content = {}
         for r in result:
             song_data = {
@@ -720,19 +715,20 @@ def edit_songset(id, content):
     :param id: worship_id,
     :param content: dict of column name, value
     """
-    dB.run_para('DELETE FROM presentation where worship_id = ?', id)
-
-    if content:
-        sql = "INSERT INTO presentation(song_id, worship_id, transpose, scheduled_date, sequence, song_order, notes, type) VALUES"
-        for song in content:
-            if song['type'] == 'info':
-                sql += '({}, {}, {}, "{}", "{}", {}, "{}", "{}"),'.format(-1, id, ','.join(song['transpose']), song['scheduled_date'], song['sequence'], song['song_order'], song['notes'], song['type'])
-            else:
-                sql += '({}, {}, {}, "{}", "{}", {}, "{}", "{}"),'.format(song['song_id'], id, ','.join(song['transpose']), song['scheduled_date'], song['sequence'], song['song_order'], song['notes'], song['type'])
-        sql = sql[:-1]
-        return dB.run(sql)
-    
-    return True
+    rows = []
+    for song in content:
+        song_id = -1 if song['type'] == 'info' else int(song['song_id'])
+        rows.append((song_id, id, ','.join(song['transpose']), song['scheduled_date'],
+                     song['sequence'], int(song['song_order']), song['notes'], song['type']))
+    con = dB.open('worship.db')
+    try:
+        with con:
+            con.execute('DELETE FROM presentation where worship_id = ?', (id,))
+            con.executemany('INSERT INTO presentation(song_id, worship_id, transpose, scheduled_date, '
+                            'sequence, song_order, notes, type) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', rows)
+    finally:
+        con.close()
+    return [] if rows else True
 
 @dataclass
 class SermonVariant:
@@ -914,9 +910,9 @@ def worship_list(id=None):
                    case when t.name then t.name else t.name_2 end,
                    (select i.name from instrument i where i.id = it.instrument_id)
             from worship w
-            left join instrument_team it on w.worship_id = it.worship_id
+            left join instrument_team it on w.worship_id = it.worship_id and it.instrument_id <> -1
             left join team t on it.user_id = t.user_id
-            where w.worship_id=? and it.instrument_id <> -1
+            where w.worship_id=?
             order by w.scheduled_date, it.instrument_id
         """
         result = dB.run_para(sql, id)
@@ -926,7 +922,7 @@ def worship_list(id=None):
                    case when t.name then t.name else t.name_2 end,
                    (select i.name from instrument i where i.id = it.instrument_id)
             from worship w
-            left join instrument_team it on w.worship_id = it.worship_id
+            left join instrument_team it on w.worship_id = it.worship_id and it.instrument_id <> -1
             left join team t on it.user_id = t.user_id
             order by w.scheduled_date, it.instrument_id
         """

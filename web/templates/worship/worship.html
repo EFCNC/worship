@@ -367,7 +367,7 @@
                                             {% for verse in verses %}
                                                 {% set clean_verse = verse | trim %}
                                                 {% if clean_verse %}
-                                                    <a class="bible-preview-badge" href="javascript:void(0)" onclick="get_bible(show_verse, '{{ clean_verse | replace("'", "\\'") | replace('"', '\\"') }}'); return false;">{{ clean_verse }}</a>
+                                                    <a class="bible-preview-badge" href="#" data-verse="{{ clean_verse }}">{{ clean_verse }}</a>
                                                 {% endif %}
                                             {% endfor %}
                                         {% endif %}
@@ -389,16 +389,18 @@
                             {% endfor %}
                         </div>
                         <div class="overlay_btns">
-                            <a href="{{ url_for('admin_info') }}">Info</a>
+                            {% if can('info.manage') %}<a href="{{ url_for('admin_info') }}">Info</a>{% endif %}
+                            {% if can('worship.edit') %}
                             <button id="sermon_btn" name="{{ w.worship.worship_id }}">Edit</button>
                             <a href="{{ url_for('worship_songs_editor', id=w.worship.worship_id) }}">Songs</a>
+                            {% endif %}
                             <a href="{{ url_for('worship_notes', id=w.worship.worship_id) }}">Notes</a>
-                            <button id="team_btn" name="{{ w.worship.worship_id }}">Team</button>
+                            {% if can('schedule.edit') %}<button id="team_btn" name="{{ w.worship.worship_id }}">Team</button>{% endif %}
                         </div>
                     {% else %}
                         <div class="overlay_btns">
-                            <a href="{{ url_for('worship_songs_editor', id=w.worship.worship_id) }}">Songs</a>
-                            <button id="team_btn" name="{{ w.worship.worship_id }}">Team</button>
+                            {% if can('worship.edit') %}<a href="{{ url_for('worship_songs_editor', id=w.worship.worship_id) }}">Songs</a>{% endif %}
+                            {% if can('schedule.edit') %}<button id="team_btn" name="{{ w.worship.worship_id }}">Team</button>{% endif %}
                         </div>
                     {% endif %}
                 </div>
@@ -412,7 +414,7 @@
 {% block extra_js %}
 <script src="/static/js/config.js"></script>
 <script src="/static/js/bible.js"></script>
-<script>
+<script nonce="{{ csp_nonce }}">
     let team;
     let roster;
     let inst;
@@ -629,8 +631,7 @@
         for (var i=0; i<bible.length; i++) {
             var verse = bible[i].trim();
             if (verse !== "") {
-                var escapedVerse = verse.replace(/'/g, "\\'").replace(/"/g, '\\"');
-                b += '<a class="bible-preview-badge" href="javascript:void(0)" onclick="get_bible(show_verse, \'' + escapedVerse + '\'); return false;">' + escapeHtml(verse) + '</a>';
+                b += ' <a class="bible-preview-badge" href="#" data-verse="' + escapeHtml(verse) + '">' + escapeHtml(verse) + '</a>';
             }
         }
         return b;

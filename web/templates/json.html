@@ -27,7 +27,7 @@
 {% endblock %}
 
 {% block extra_js %}
-<script>
+<script nonce="{{ csp_nonce }}">
     $('#btn').click(function() {
         json_data = $("#content").val();
         try {

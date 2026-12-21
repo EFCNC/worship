@@ -168,12 +168,12 @@
 {% endblock %}
 
 {% block extra_js %}
-<script>
+<script nonce="{{ csp_nonce }}">
 
     // --- Global Variables ---
-    let people = {{ people|safe }};
-    let groups = {{ groups|safe }};
-    let sundays = {{ sundays|safe }};
+    let people = {{ people|tojson }};
+    let groups = {{ groups|tojson }};
+    let sundays = {{ sundays|tojson }};
     let worship_id = sundays.worship_id;
     let roll_call = []
     let in_person = 0;

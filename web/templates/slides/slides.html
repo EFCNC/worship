@@ -8,15 +8,19 @@
 
 {% block content %}
     <div class="menu-container">
+        {% if can('slides.edit') %}
         <a href="/slides/admin" class="menu-card">
             <i class="fa-solid fa-circle-info"></i>
             <span>Admin</span>
         </a>
+        {% endif %}
 
+        {% if can('slides.control') %}
         <a href="/slides/lead" class="menu-card">
             <i class="fa-solid fa-users"></i>
             <span>Lead</span>
         </a>
+        {% endif %}
 
         <a href="/slides/view" class="menu-card">
             <i class="fa-solid fa-eye"></i>

@@ -15,7 +15,7 @@
     let key_change = 0;
     let last_position = [-1, -1];
     let background = [];
-    let mode = '';
+    let mode = document.querySelector('meta[name="presentation-mode"]').content;
     let touchableElement;
     let w_id;
     let adding_slide = 0;
@@ -23,7 +23,15 @@
 
     // Socket Server url
     let socket_url = window.location.host;
-    let socket = io.connect(socket_url);
+    const presentationCsrf = document.querySelector('meta[name="csrf-token"]').content;
+    let socket = io.connect(socket_url, {auth: {mode: mode, csrf: presentationCsrf}});
+
+    // The standalone slide pages do not include the base template's AJAX setup.
+    $.ajaxPrefilter(function(options, originalOptions, xhr) {
+        if (!options.crossDomain && !/^(GET|HEAD|OPTIONS)$/i.test(options.type)) {
+            xhr.setRequestHeader('X-CSRF-Token', presentationCsrf);
+        }
+    });
 
     // init sharp and flat keys to be assigned to keys
     let sharp = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
@@ -98,26 +106,30 @@
     }
 
     function save_slides() {
-        var url = '/API/worship/' + w_id + '/edit';
+        var url = '/API/worship/' + w_id + '/refresh';
         $.ajax({
             url: url,
+            type: 'POST',
             success: function(data) {
                 alert('Slides Refreshed');
                 socket.emit('reload');
                 window.location.href = '/slides/admin';
             },
-            fail: function(data) {
-                alert(data);
+            error: function() {
+                alert('Unable to refresh slides. Check your access and try again.');
             }
         });
     }
 
     function show_data(pos) {
         data = slides[pos];
+        if (!data) {
+            return;
+        }
         // update admin/lead mode as well
-        $('#slide_title').html(data.title);
-        $('#slide_notes').html(data.notes)
-        $('#top-left').html(data.title)
+        $('#slide_title').text(data.title);
+        $('#slide_notes').html(safeSlideMarkup(data.notes));
+        $('#top-left').text(data.title);
         if (mode == 'admin') {
             $('#fragment').empty();
             for(var i=0;i<=5;i++) {
@@ -131,20 +143,51 @@
         else {
             b_left = [data.book, data.copyright, data.ccli];
             b_left = b_left.filter(n => n)
-            $('#bottom-left').html(b_left.join(' · '))
+            $('#bottom-left').text(b_left.join(' · '));
         }
         b_right = [data.author, data.lyricist];
         b_right = b_right.filter(n => n)
-        $('#bottom-right').html(b_right.join(' / '));
+        $('#bottom-right').text(b_right.join(' / '));
     }
 
     function show_msg() {
         if (msg != '') {
-            $('#top-right').html(msg).fadeIn("slow");
+            $('#top-right').text(msg).fadeIn("slow");
         }
         else {
             $('#top-right').fadeOut("slow").empty();
         }
+    }
+
+    function safePresentationUrl(value) {
+        try {
+            const url = new URL(value, window.location.origin);
+            return (url.protocol === 'https:' || url.protocol === 'http:') ? url.href : '';
+        } catch (error) {
+            return '';
+        }
+    }
+
+    function safeSlideMarkup(value) {
+        const template = document.createElement('template');
+        template.innerHTML = String(value || '');
+        const allowedTags = new Set(['BR', 'DIV', 'P', 'UL', 'OL', 'LI', 'B', 'STRONG', 'I', 'EM', 'U', 'SPAN', 'SUP', 'SUB', 'A']);
+        template.content.querySelectorAll('*').forEach(function(element) {
+            if (!allowedTags.has(element.tagName)) {
+                element.replaceWith(document.createTextNode(element.textContent));
+                return;
+            }
+            const href = element.tagName === 'A' && element.getAttribute('href');
+            const preview = element.hasAttribute('data-preview-link');
+            Array.from(element.attributes).forEach(function(attribute) {
+                element.removeAttribute(attribute.name);
+            });
+            if (href && safePresentationUrl(href)) {
+                element.setAttribute('href', safePresentationUrl(href));
+                if (preview) element.setAttribute('data-preview-link', '');
+            }
+        });
+        return template.innerHTML;
     }
 
     function create_view(type, origin, region, name) {
@@ -160,8 +203,8 @@
             grid_r.setAttribute('contentEditable', 'true');
         }
         grid_r.setAttribute('class', type + ' region');
-        grid_o.innerHTML = origin;
-        grid_r.innerHTML = region;
+        grid_o.innerHTML = safeSlideMarkup(origin);
+        grid_r.innerHTML = safeSlideMarkup(region);
         grid.append(grid_o, grid_r);
         return grid;
     }
@@ -171,14 +214,14 @@
         if (!htmlString) return { isList: false, lines: [] };
 
         let tempDiv = document.createElement('div');
-        tempDiv.innerHTML = htmlString;
+        tempDiv.innerHTML = safeSlideMarkup(htmlString);
         let listItems = tempDiv.querySelectorAll('li');
 
         if (listItems.length > 0) {
             return { isList: true, lines: Array.from(listItems).map(li => li.innerHTML) };
         }
         else {
-            let rawText = htmlString.replaceAll('\n', '<br/>');
+            let rawText = tempDiv.innerHTML.replaceAll('\n', '<br/>');
             return { isList: false, lines: rawText.split(/<br\s*\/?>/i).filter(n => n.trim() !== '') };
         }
     }
@@ -233,11 +276,11 @@
             return;
         }
         pos = Math.max(0, Math.min(pos, slides.length - 1));
-        $('#slide_title').html(slides[pos].title);
-        $('#slide_notes').html(slides[pos].notes);
+        $('#slide_title').text(slides[pos].title);
+        $('#slide_notes').html(safeSlideMarkup(slides[pos].notes));
         for(var i=0;i<slides.length;i++) {
             data = slides[i];
-            bg_url = data.style.background;
+            bg_url = data.style.background && safePresentationUrl(data.style.background);
             let section = document.createElement('section');
             if (bg_url) {
                 section.setAttribute('data-background-image', bg_url);
@@ -353,7 +396,8 @@
 		    }
 		    else if (data.type == 'media') {
 		        let sub_section = document.createElement('section');
-				sub_section.setAttribute('data-background-iframe', data.content.origin_text);
+                const mediaUrl = safePresentationUrl(data.content.origin_text);
+                if (mediaUrl) sub_section.setAttribute('data-background-iframe', mediaUrl);
   			    section.append(sub_section);
 		    }
     		$('.slides').append(section);
@@ -399,6 +443,26 @@
 
     socket.on('connect', function () {
         console.log('connected to the server. I am ' , mode);
+        $('#presentation-connection-error').remove();
+    });
+
+    function showConnectionError(message) {
+        $(function() {
+            $('#presentation-connection-error').remove();
+            $('<div>', {id: 'presentation-connection-error', role: 'alert'})
+                .css({position: 'fixed', top: 0, left: 0, right: 0, zIndex: 10000,
+                    padding: '12px', background: '#922', color: '#fff', textAlign: 'center'})
+                .text(message + ' Reload the page or sign in again.')
+                .appendTo('body');
+        });
+    }
+
+    socket.on('connect_error', function() {
+        showConnectionError('Unable to connect to the presentation.');
+    });
+
+    socket.on('authorization_error', function() {
+        showConnectionError('You no longer have permission to control the presentation.');
     });
 
     socket.on('reload', function (presentation) {
@@ -469,6 +533,9 @@
     // contentEditable for origin, region, title, and notes
     let div_content = {};
     $(document).on('click', '.admin', function() {
+        if (mode !== 'admin') {
+            return;
+        }
         $(this).attr('contentEditable', 'true');
         div_content[$(this).attr('class')] = $(this).html();
     });

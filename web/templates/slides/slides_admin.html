@@ -3,6 +3,7 @@
 {% block page_title %}Admin Slides{% endblock %}
 
 {% block extra_css %}
+    <meta name="presentation-mode" content="admin">
     <script src="/static/vendor/socket.io/socket.io.js"></script>
     <script src="/static/js/presentation.js"></script>
     <script src="/static/js/slides_admin_matrix.js"></script>
@@ -504,7 +505,7 @@
 {% endblock %}
 
 {% block extra_js %}
-<script>
+<script nonce="{{ csp_nonce }}">
         mode = 'admin';                 // Set mode to admin
         bg_url = '';
         bg_brightness = 1;
@@ -1220,11 +1221,11 @@
                 return;
             }
             link = prompt('Enter the link to current slide');
-            if(link) {
-                link = '&nbsp;<a href="' + link + '" data-preview-link>Click</a>';
+            const safeLink = link && safePresentationUrl(link);
+            if(safeLink) {
                 adding_slide = 0;
-                html = focus_div.html();
-                focus_div.html(html + link);
+                focus_div.append(document.createTextNode('\u00a0'));
+                focus_div.append($('<a>', {href: safeLink, 'data-preview-link': '', text: 'Click'}));
                 focus_div.trigger('change');
             }
 

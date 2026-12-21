@@ -3,6 +3,7 @@ from contextlib import contextmanager
 from collections import defaultdict
 import hashlib
 import hmac
+import json
 from pathlib import Path
 import re
 import secrets
@@ -10,6 +11,7 @@ import sqlite3
 import time
 
 from werkzeug.security import check_password_hash, generate_password_hash
+from app.permissions import ROLE_PERMISSIONS, has_permission
 
 
 def normalize_email(value):
@@ -79,12 +81,32 @@ class AuthStore:
                 created REAL NOT NULL)''',
             '''CREATE INDEX IF NOT EXISTS auth_rate_subject
                ON auth_rate_limits(scope,subject,created)''',
+            '''CREATE TABLE IF NOT EXISTS auth_account_roles (
+                account_id INTEGER NOT NULL,
+                role TEXT NOT NULL CHECK(role IN ('worship','deacon','superuser')),
+                PRIMARY KEY(account_id,role),
+                FOREIGN KEY(account_id) REFERENCES auth_accounts(id))''',
+            '''CREATE TABLE IF NOT EXISTS auth_permission_audit (
+                id INTEGER PRIMARY KEY, created REAL NOT NULL, actor_id INTEGER,
+                account_id INTEGER NOT NULL, action TEXT NOT NULL,
+                before_roles TEXT NOT NULL, after_roles TEXT NOT NULL,
+                FOREIGN KEY(actor_id) REFERENCES auth_accounts(id),
+                FOREIGN KEY(account_id) REFERENCES auth_accounts(id))''',
         ]
         with self.transaction() as con:
             for statement in statements:
                 con.execute(statement)
             if not con.execute('SELECT 1 FROM auth_meta').fetchone():
                 con.execute('INSERT INTO auth_meta VALUES (1)')
+            if con.execute('SELECT version FROM auth_meta').fetchone()[0] < 2:
+                # Seed the established Worship Team and shared AV accounts once.
+                accounts = con.execute('SELECT id,kind,team_id FROM auth_accounts').fetchall()
+                members = {a['team_id'] for a in accounts if a['kind'] == 'member'}
+                eligible = {p['user_id'] for p in self.people(worship_only=True)} if members else set()
+                for account in accounts:
+                    if account['kind'] == 'av' or account['team_id'] in eligible:
+                        self._replace_roles(con, account['id'], ['worship'], None, 'migration')
+                con.execute('UPDATE auth_meta SET version=2')
 
     def keyed(self, value):
         return hmac.new(self.secret, value.encode(), hashlib.sha256).hexdigest()
@@ -133,7 +155,8 @@ class AuthStore:
                     category = 'existing' if len(existing) == 1 and existing[0]['team_id'] == ids[0] and existing[0]['email'] == email else 'review'
                     report[category].extend(ids)
                     continue
-                con.execute("INSERT INTO auth_accounts(kind,team_id,email) VALUES ('member',?,?)", (ids[0], email))
+                cursor = con.execute("INSERT INTO auth_accounts(kind,team_id,email) VALUES ('member',?,?)", (ids[0], email))
+                self._replace_roles(con, cursor.lastrowid, ['worship'], None, 'import')
                 report['imported'].extend(ids)
         return report
 
@@ -152,7 +175,9 @@ class AuthStore:
                 con.execute('UPDATE auth_accounts SET email=?,version=version+1 WHERE id=?', (email, row['id']))
                 self._revoke(con, row['id'])
             else:
-                con.execute("INSERT INTO auth_accounts(kind,team_id,email) VALUES ('member',?,?)", (team_id, email))
+                cursor = con.execute("INSERT INTO auth_accounts(kind,team_id,email) VALUES ('member',?,?)", (team_id, email))
+                eligible = any(p['user_id'] == team_id for p in self.people(worship_only=True))
+                self._replace_roles(con, cursor.lastrowid, ['worship'] if eligible else [], None, 'provision')
 
     def set_av(self, username, password):
         username = username.strip().lower()
@@ -167,13 +192,159 @@ class AuthStore:
                 con.execute('UPDATE auth_accounts SET password_hash=?,enabled=1,version=version+1 WHERE id=?', (password_hash, row['id']))
                 self._revoke(con, row['id'])
             else:
-                con.execute("INSERT INTO auth_accounts(kind,username,password_hash) VALUES ('av',?,?)", (username, password_hash))
+                cursor = con.execute("INSERT INTO auth_accounts(kind,username,password_hash) VALUES ('av',?,?)", (username, password_hash))
+                self._replace_roles(con, cursor.lastrowid, ['worship'], None, 'provision')
 
-    def disable(self, account_id):
+    def disable(self, account_id, *, actor_token=None, expected_version=None):
         with self.transaction() as con:
-            if not con.execute('UPDATE auth_accounts SET enabled=0,version=version+1 WHERE id=?', (account_id,)).rowcount:
-                raise ValueError('Account does not exist')
+            actor = self._permission_actor(con, actor_token)
+            account = self._managed_account(con, account_id, expected_version)
+            if not account['enabled']:
+                return
+            self._protect_last_superuser(con, account)
+            con.execute('UPDATE auth_accounts SET enabled=0,version=version+1 WHERE id=?', (account_id,))
             self._revoke(con, account_id)
+            self._audit_roles(con, account_id, actor, 'disable', account['roles'], account['roles'])
+
+    def enable(self, account_id, *, actor_token=None, expected_version=None):
+        with self.transaction() as con:
+            actor = self._permission_actor(con, actor_token)
+            account = self._managed_account(con, account_id, expected_version)
+            if account['enabled']:
+                return
+            if account['kind'] == 'member' and not any(p['user_id'] == account['team_id'] for p in self.people()):
+                raise ValueError('Team member does not exist')
+            con.execute('UPDATE auth_accounts SET enabled=1,version=version+1 WHERE id=?', (account_id,))
+            self._revoke(con, account_id)
+            self._audit_roles(con, account_id, actor, 'enable', account['roles'], account['roles'])
+
+    @staticmethod
+    def _roles(con, account_id):
+        return [row[0] for row in con.execute('SELECT role FROM auth_account_roles WHERE account_id=? ORDER BY role', (account_id,))]
+
+    def _managed_account(self, con, account_id, expected_version=None):
+        row = con.execute('SELECT id,kind,team_id,email,username,enabled,version FROM auth_accounts WHERE id=?', (account_id,)).fetchone()
+        if not row:
+            raise ValueError('Account does not exist')
+        account = dict(row)
+        if expected_version is not None and account['version'] != expected_version:
+            raise ValueError('This account changed. Refresh the Permissions page and try again.')
+        account['roles'] = self._roles(con, account_id)
+        return account
+
+    def list_accounts(self):
+        names = {p['user_id']: p['name'] or p['name_2'] or 'Member' for p in self.people()}
+        with self.transaction() as con:
+            accounts = [self._managed_account(con, row[0]) for row in con.execute('SELECT id FROM auth_accounts ORDER BY id')]
+        for account in accounts:
+            account['name'] = account['username'] or names.get(account['team_id'], 'Missing roster record')
+        return accounts
+
+    def permission_audit(self):
+        with self.transaction() as con:
+            return [dict(row) for row in con.execute('''SELECT log.*, a.username AS actor_username,
+                a.team_id AS actor_team_id FROM auth_permission_audit log
+                LEFT JOIN auth_accounts a ON a.id=log.actor_id ORDER BY log.id DESC LIMIT 100''')]
+
+    def _audit_roles(self, con, account_id, actor, action, before, after):
+        con.execute('''INSERT INTO auth_permission_audit
+            (created,actor_id,account_id,action,before_roles,after_roles) VALUES (?,?,?,?,?,?)''',
+            (time.time(), actor, account_id, action, json.dumps(before), json.dumps(after)))
+
+    def _permission_actor(self, con, token):
+        # None is reserved for explicit server-side maintenance commands. Panel
+        # callers always supply the current session token, including empty tokens.
+        if token is None:
+            return None
+        row = con.execute('''SELECT a.id FROM auth_sessions s JOIN auth_accounts a ON a.id=s.account_id
+            WHERE s.token_hash=? AND s.expires>? AND a.enabled=1 AND s.account_version=a.version''',
+            (self.token_hash(token), time.time())).fetchone()
+        if row:
+            account = self._managed_account(con, row['id'])
+            if (has_permission(account, 'permissions.manage') and account['kind'] == 'member'
+                    and any(p['user_id'] == account['team_id'] for p in self.people())):
+                return account['id']
+        raise PermissionError('Your permission-management session is no longer valid')
+
+    def _replace_roles(self, con, account_id, roles, actor, action):
+        before = self._roles(con, account_id)
+        after = sorted(set(roles))
+        if before == after and action not in ('provision', 'import'):
+            return
+        con.execute('DELETE FROM auth_account_roles WHERE account_id=?', (account_id,))
+        con.executemany('INSERT INTO auth_account_roles VALUES (?,?)', [(account_id, role) for role in after])
+        self._audit_roles(con, account_id, actor, action, before, after)
+        if before != after:
+            con.execute('UPDATE auth_accounts SET version=version+1 WHERE id=?', (account_id,))
+            self._revoke(con, account_id)
+
+    @staticmethod
+    def _validate_roles(roles):
+        if isinstance(roles, str) or not isinstance(roles, (list, tuple, set, frozenset)):
+            raise ValueError('Select valid roles')
+        if any(not isinstance(role, str) or role not in ROLE_PERMISSIONS for role in roles):
+            raise ValueError('Select valid roles')
+        return sorted(set(roles))
+
+    def _active_superusers(self, con):
+        roster_ids = {person['user_id'] for person in self.people()}
+        return [row['id'] for row in con.execute('''SELECT a.id,a.team_id FROM auth_accounts a
+            JOIN auth_account_roles r ON r.account_id=a.id
+            WHERE r.role='superuser' AND a.kind='member' AND a.enabled=1''') if row['team_id'] in roster_ids]
+
+    def _protect_last_superuser(self, con, account):
+        if account['enabled'] and 'superuser' in account['roles']:
+            if self._active_superusers(con) == [account['id']]:
+                raise ValueError('The last active Superuser cannot be removed or disabled')
+
+    def set_roles(self, account_id, roles, *, actor_token=None, expected_version=None):
+        roles = self._validate_roles(roles)
+        with self.transaction() as con:
+            actor = self._permission_actor(con, actor_token)
+            account = self._managed_account(con, account_id, expected_version)
+            if account['kind'] == 'av' and set(roles) - {'worship'}:
+                raise ValueError('The AV account may hold only the Worship role')
+            if 'superuser' not in roles:
+                self._protect_last_superuser(con, account)
+            self._replace_roles(con, account_id, roles, actor, 'roles')
+
+    def _provision_member(self, con, team_id, email):
+        email = normalize_email(email)
+        if not email:
+            raise ValueError('Enter one valid email address')
+        people = self.people()
+        if not any(p['user_id'] == team_id for p in people):
+            raise ValueError('Team member does not exist')
+        if any(p['user_id'] != team_id and normalize_email(p['email']) == email for p in people):
+            raise ValueError('Shared address requires a different, unique login email')
+        if con.execute('SELECT 1 FROM auth_accounts WHERE team_id=? OR email=?', (team_id, email)).fetchone():
+            raise ValueError('A login account already exists for this person or email')
+        return con.execute("INSERT INTO auth_accounts(kind,team_id,email) VALUES ('member',?,?)", (team_id, email)).lastrowid
+
+    def provision_member(self, team_id, email, roles, *, actor_token=None):
+        roles = self._validate_roles(roles)
+        with self.transaction() as con:
+            actor = self._permission_actor(con, actor_token)
+            account_id = self._provision_member(con, team_id, email)
+            self._replace_roles(con, account_id, roles, actor, 'provision')
+            return account_id
+
+    def bootstrap_superuser(self, team_id, email):
+        email = normalize_email(email)
+        with self.transaction() as con:
+            if self._active_superusers(con):
+                raise ValueError('An active Superuser already exists. Use the Permissions panel.')
+            account = con.execute("SELECT id,enabled,email FROM auth_accounts WHERE kind='member' AND team_id=?", (team_id,)).fetchone()
+            if account:
+                if not account['enabled'] or not email or account['email'] != email:
+                    raise ValueError('Bootstrap requires an enabled existing account and its verified login email')
+                account_id = account['id']
+            else:
+                account_id = self._provision_member(con, team_id, email)
+            if not any(p['user_id'] == team_id for p in self.people()):
+                raise ValueError('Team member does not exist')
+            self._replace_roles(con, account_id, self._roles(con, account_id) + ['superuser'], None, 'bootstrap')
+            return account_id
 
     @staticmethod
     def _revoke(con, account_id):
@@ -285,13 +456,14 @@ class AuthStore:
         if not token or len(token) > 256:
             return None
         with self.transaction() as con:
-            row = con.execute('''SELECT a.id, a.kind, a.team_id, a.email, a.username
+            row = con.execute('''SELECT a.id, a.kind, a.team_id, a.email, a.username, a.enabled, a.version
                 FROM auth_sessions s JOIN auth_accounts a ON a.id=s.account_id
                 WHERE s.token_hash=? AND s.expires>? AND a.enabled=1 AND s.account_version=a.version''',
                 (self.token_hash(token), time.time())).fetchone()
-        if not row:
-            return None
-        user = dict(row)
+            if not row:
+                return None
+            user = dict(row)
+            user['roles'] = self._roles(con, user['id'])
         if user['kind'] == 'member':
             person = next((p for p in self.people() if p['user_id'] == user['team_id']), None)
             if not person:

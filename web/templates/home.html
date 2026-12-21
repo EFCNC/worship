@@ -13,10 +13,12 @@
             <span>Worship</span>
         </a>
 
+        {% if can('info.manage') or can('people.view') or can('calendar.manage') or can('reports.manage') or can('permissions.manage') %}
         <a href="{{ url_for('admin_home') }}" class="menu-card">
             <i class="fa-solid fa-bank"></i>
             <span>Admin</span>
         </a>
+        {% endif %}
 
         <a href="{{ url_for('slides') }}" class="menu-card">
             <i class="fa-brands fa-slideshare"></i>

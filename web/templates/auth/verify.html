@@ -20,7 +20,7 @@
 <a href="{{ url_for('auth.login') }}">Change email address</a>
 {% endblock %}
 {% block extra_js %}
-<script>
+<script nonce="{{ csp_nonce }}">
 (() => {
     const button = document.getElementById('resend-code');
     const deadline = Date.now() + Number(button.dataset.remaining) * 1000;

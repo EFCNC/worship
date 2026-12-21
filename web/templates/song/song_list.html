@@ -65,13 +65,14 @@
 
 {% block extra_js %}
 <script src="/static/vendor/datatables/datatables.js"></script>
-<script>
-    let songs = {{ songs|safe }};
+<script nonce="{{ csp_nonce }}">
+    let songs = {{ songs|tojson }};
     let langs = [];
     let keys = [];
     let keys1 = [];
     let clicked = '';
     let $my_dialog;
+    const canEditSongs = {{ can('songs.edit')|tojson }};
 
     /*  This code looks quite complex for getting all the keys...
         The main use is only to make sure the keys exist in the songs...
@@ -197,9 +198,9 @@
     }
 
     function show_lyrics(data) {
-        let editLink = '<a href="/song/' + data.id + '/edit" style="text-decoration:none; color:inherit;">' +
+        let editLink = canEditSongs ? '<a href="/song/' + data.id + '/edit" style="text-decoration:none; color:inherit;">' +
                     '<i style="display:none; font-size:14px" class="fa" title="Edit Song">&#xf044;</i>' +
-                    '</a>';
+                    '</a>' : '';
                     
         html = '<span song_id="' + data.id + '">' + data.title + '</span>&nbsp;' + 
             editLink + 
@@ -263,12 +264,13 @@
   		        {
                     text: 'OK',
                     click: function() {
-                        if(clicked == '') {
+                        if(clicked == '' || !canEditSongs) {
                             $( this ).dialog( "close" );
+                            return;
                         }
                         temp = data_changed($("#song_form").serializeArray());
                         if(temp) {
-                            submit_song('/API/song/' + id + '/edit', JSON.stringify(temp))
+                            submit_song('/API/song/' + id, JSON.stringify(temp))
                                 $( this ).dialog( "close" );
                         }
                         else {
@@ -318,7 +320,7 @@
     $(document).on('click', '.title i', function(e) {
         // If it's a heart icon
         // Not sure how this code works... not sure what the heart is rn
-        if (!$(this).attr('name')) {
+        if (this.id && this.id.startsWith('pin_')) {
             var id = this.id.split('_')[1];
             set_cookies(id, $(this).attr('title'));
         }

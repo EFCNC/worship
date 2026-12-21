@@ -25,9 +25,9 @@
 {% block extra_js %}
 <script src="/static/vendor/datatables/datatables.js"></script>
 <script src="/static/vendor/datatables/dataTables.fixedHeader.min.js"></script>
-<script>
-    let calendar = {{ calendar|safe }};
-    let column = {{ column|safe }};
+<script nonce="{{ csp_nonce }}">
+    let calendar = {{ calendar|tojson }};
+    let column = {{ column|tojson }};
 
     let table = new DataTable('#calendar', {
         layout: {

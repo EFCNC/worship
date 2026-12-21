@@ -1,4 +1,8 @@
 let book_names;
+$(document).on('click', 'a[data-verse]', function(event) {
+    event.preventDefault();
+    get_bible(show_verse, this.dataset.verse);
+});
 // Simplified dictionary: We only need Chinese now, the ESV API handles English natively
 let book_name = [
     { "id": "GEN", "name": "創世記", "s_name": "創" },

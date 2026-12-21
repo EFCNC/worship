@@ -551,7 +551,7 @@ var API_URL = '/API/';
     // Export worship arrangement to zip file
     function export_file(id) {
         url = API_URL + 'worship/' + id + '/export';
-        $.when( $.ajax( url ) ).then(function( data, textStatus, jqXHR ) {
-            window.location.href = 'API/download?file=' + data;
+        $.when( $.ajax({url: url, type: 'POST'}) ).then(function( data, textStatus, jqXHR ) {
+            window.location.href = '/API/download?file=' + encodeURIComponent(data);
         });
     }

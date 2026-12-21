@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
 
-{% block page_title %}Worship Home - Worship Manager{% endblock %}
+{% block page_title %}Musician View - Worship Manager{% endblock %}
 
 {% block extra_css %}
 <link href="/static/css/musician_view.css" rel="stylesheet">
@@ -12,83 +12,82 @@
 {% endblock %}
 
 {% block content %}
+<p id="musician-status" role="status" hidden></p>
 <div id="slides"></div>
 {% endblock %}
 
 {% block extra_js %}
-    <script src="/static/vendor/jquery/jquery-3.6.0.min.js"></script>
     <script src="/static/vendor/socket.io/socket.io.js"></script>
-    <script src="/static/js/worship.js"></script>
-    <script>
-        // init variables
-        let slides;
+    <script nonce="{{ csp_nonce }}">
         let presentation = {{ presentation|tojson }};
-        slides_data = {{ pos|safe if pos else []}};
-        let pos = 0;
-        let order = 0;
-        if (slides_data) {
-            pos = slides_data[0];
-            order = slides_data[1];
-        }
+        let [pos, order] = presentation.pos || [0, 0];
 
-        // Socket conversation
-        var socket = io.connect('');
+        const socket = io.connect(window.location.host, {auth: {
+            mode: 'musician',
+            csrf: document.querySelector('meta[name="csrf-token"]').content
+        }});
         socket.on('connect', function () {
-            console.log('Connected to the server');
+            $('#musician-status').prop('hidden', true);
+        });
+        socket.on('connect_error', function () {
+            $('#musician-status').text('Unable to connect to the presentation. Reload the page to try again.').prop('hidden', false);
         });
 
         socket.on('response', function (data) {
-            console.log('Server sent: ' + data);
-            pos = data[0];
-            order = data[1];
-            load_watcher($('#slides'));
+            if ((data.target_mode && data.target_mode !== 'musician') || !Array.isArray(data.pos)) {
+                return;
+            }
+            [pos, order] = data.pos;
+            load_watcher();
         });
 
         socket.on('reload', function (data) {
-            console.log('Server sent: ' + data);
             presentation = data;
-            load_watcher($('#slides'));
+            [pos, order] = presentation.pos || [pos, order];
+            load_watcher();
         });
 
-        socket.on('popup', function (data) {
-            console.log('Server sent: ' + data);
-        });
+        // Preserve chord formatting and line breaks while displaying song data as text.
+        function appendChordLines(element, content) {
+            const lines = String(content || '').split(/<br\s*\/?\s*>|\r?\n/i);
+            lines.forEach(function(line, lineIndex) {
+                if (lineIndex) element.append(document.createElement('br'));
+                let end = 0;
+                for (const match of line.matchAll(/\[([^\]]+)\]([^\s\[]*)/g)) {
+                    element.append(document.createTextNode(line.slice(end, match.index)));
+                    const chord = document.createElement('span');
+                    chord.className = 'chunk';
+                    chord.dataset.chord = match[1];
+                    chord.textContent = match[2] || '\u00a0\u00a0';
+                    element.append(chord);
+                    end = match.index + match[0].length;
+                }
+                element.append(document.createTextNode(line.slice(end)));
+            });
+        }
 
-        // load slides based on current pos, order
-        function load_watcher(elm) {
-            var set = document.createElement('div');
-            set.setAttribute('name', pos);
-            set.setAttribute('class', 'slide');
-            data = presentation[pos];
-            if (data.type == 'song') {
-                set.setAttribute('name', pos);
-                set.setAttribute('class', 'content');
-                set.innerHTML = '<span class="title"><b>' + data.title + '</b></span>';
-                l = data.content[order];
-                set.innerHTML += '<div class="song">' + l.origin_chord + '</div>';
+        function load_watcher() {
+            const elm = $('#slides').empty();
+            const data = (presentation.data || [])[pos];
+            if (!data) {
+                elm.text('Waiting for slides.');
+                return;
             }
-            else if(data.type == 'info') {
-                v = data.notes.match(/([^\[]+)\[[^\]]+\](.+)/i)
-                console.log(data.notes, v)
-                if(v) {
-                    set.innerHTML += '<div class="notes_part">' + v[1] + '</div><div class="lyrics_part region 1">' + v[2] + '</div>';
-                }
-                else {
-                    set.innerHTML += '<div class="notes_part">' + data.notes + '</div>';
-                }
+
+            const set = $('<div>', {class: 'slide', name: pos});
+            $('<b>', {class: 'title'}).text(data.title || '').appendTo(set);
+            const content = Array.isArray(data.content) ? data.content[order] : data.content;
+            const body = $('<div>', {class: data.type === 'song' ? 'song' : 'notes_part'}).appendTo(set);
+            if (data.type === 'song' && content) {
+                appendChordLines(body[0], content.origin || content.origin_text);
+            } else if (data.type === 'info') {
+                body.text(data.notes || '');
+                body.css('white-space', 'pre-line');
             }
-            elm.empty();
             elm.append(set);
         }
 
-        // Events listener
-        $(document).ready(function() {
-            slides = $('#slides');
-            elem = document.getElementById("slides");
-            $.when(load_watcher(slides)).then(function() {
-                go_full_screen();
-            });
-        });
+        $(document).ready(load_watcher);
 
     </script>
 {% endblock %}
