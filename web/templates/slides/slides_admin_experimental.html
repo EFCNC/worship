@@ -129,6 +129,7 @@ header#header button {
     min-width: 0;
     min-height: 0;
     overflow: hidden;
+    position: relative;
 }
 
 .admin_container .slide-viewport > .reveal {
@@ -865,9 +866,9 @@ body.presentation-background-only #admin_broadcast_banner { top: 52px; }
         <div class="slide-viewport">
             <div class="reveal">
                 <div class="slides"></div>
-                <div class="presentation-blank-banner" role="status" aria-live="polite">!!! SLIDES ARE CURRENTLY BLANKED !!!</div>
                 <div id="admin_broadcast_banner" role="status" aria-live="polite" hidden></div>
             </div>
+            <div class="presentation-blank-banner" role="status" aria-live="polite">!!! SLIDES ARE CURRENTLY BLANKED !!!</div>
             <div id="slide_matrix" class="slide-matrix" aria-label="General slide view" hidden>
                 <div id="slide_matrix_columns" class="slide-matrix-columns"></div>
             </div>
@@ -922,7 +923,7 @@ body.presentation-background-only #admin_broadcast_banner { top: 52px; }
                     </div>
                 </div>
                 <b>Title</b><div id="slide_title" class="admin title" title="Slide Title" contenteditable="true"></div><br/><b>Notes</b><div id="slide_notes" class="admin notes" title="Slide Notes" contenteditable="true"></div>
-                <div class="fragment-control-row"><span title="Set the numbers of line in one slide. 0=all lines">Fragment:</span><select id="fragment"></select></div>
+                <div class="fragment-control-row"><span title="Set the number of lines per slide. 0=use split-slide markers; no markers=all lines">Fragment:</span><select id="fragment"></select></div>
             </div>
         </section>
         <section class="sidebar-panel" id="sequence-panel" role="tabpanel" aria-labelledby="sequence-tab" hidden>
@@ -1284,7 +1285,11 @@ function set_admin_navigation_mode(nextMode, announce) {
     if (nextMode === 'live') {
         discard_background_preview();
         $('#bible_panel').hide();
+        select_admin_tab('sequence');
         socket.emit('sync_live_mode');       // align Live mode to the lead
+    }
+    else {
+        select_admin_tab('tools');
     }
     if (announce !== false) {
         show_admin_toast(text.toast, text.toastType);

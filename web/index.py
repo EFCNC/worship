@@ -474,6 +474,10 @@ def slides_viewer(mode=None):
 			if mode == 'admin-experimental':
 				admin_template = 'slides/slides_admin_experimental.html'
 			return render_template(admin_template, presentation=slides_data, mode='admin')
+	elif mode == 'presenter':
+		# This controller intentionally has no shared lock.
+		__update_client_mode('')
+		return render_template('slides/slides_presenter.html', presentation=slides_data, mode='admin')
 	elif mode in ('lead', 'lead-experimental'):
 		if len(client['lead']) > 0:
 			__update_client_mode('')

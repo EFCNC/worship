@@ -7,6 +7,7 @@
     let loadedDeckId = '';
     let loadedMode = '';
     let pendingInsertIndex = null;
+    let pendingPreserveLivePosition = false;
     let revealEventsBound = false;
     let importDialog = null;
     let importFrame = null;
@@ -728,8 +729,10 @@
         return keys;
     }
 
-    function beginImport() {
-        pendingInsertIndex = Math.max(0, pos + 1);
+    function beginImport(options) {
+        options = options || {};
+        pendingInsertIndex = options.appendAtEnd ? slides.length : Math.max(0, pos + 1);
+        pendingPreserveLivePosition = options.preserveLivePosition === true;
         if (!importDialog) {
             importDialog = document.createElement('dialog');
             importDialog.className = 'google-slides-import-dialog';
@@ -747,6 +750,7 @@
             });
             importDialog.addEventListener('close', function() {
                 pendingInsertIndex = null;
+                pendingPreserveLivePosition = false;
             });
             document.body.append(importDialog);
         }
@@ -771,9 +775,14 @@
         }
 
         const insertionIndex = Math.min(pendingInsertIndex, slides.length);
+        const preserveLivePosition = pendingPreserveLivePosition;
+        const currentSlide = preserveLivePosition ? slides[pos] : null;
+        const currentOrder = preserveLivePosition ? order : 0;
         slides.splice(insertionIndex, 0, event.data.slide);
-        pos = insertionIndex;
-        order = 0;
+        if (!preserveLivePosition) {
+            pos = insertionIndex;
+            order = 0;
+        }
         importDialog.close();
         window.requestAnimationFrame(function() {
             const reveal = window.Reveal;
@@ -787,6 +796,11 @@
                 const revealElement = reveal.getRevealElement();
                 revealElement.tabIndex = -1;
                 revealElement.focus();
+            }
+            if (preserveLivePosition) {
+                pos = slides.indexOf(currentSlide);
+                order = currentOrder;
+                reveal.slide(pos, order);
             }
         });
         if (typeof update_json === 'function') {

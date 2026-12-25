@@ -24,6 +24,7 @@ let presentationDisplayMode = 'normal';
 const live_position_sender_id = window.crypto && typeof window.crypto.randomUUID === 'function' ?
     window.crypto.randomUUID() : Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
 let live_position_sequence = 0;
+let display_warning_timer = null;
 const applied_live_position_sequences = new Map();
 const live_position_channel = typeof BroadcastChannel === 'undefined' ?
     null : new BroadcastChannel('worship-live-position');
@@ -232,7 +233,7 @@ function show_data(pos) {
         for(var i=0;i<=5;i++) {
             $('#fragment').append($('<option>', {
                 value: i,
-                text : i
+                text : i === 0 ? '-' : i
             }));
         }
         $('#fragment').val(data.style.fragment);
@@ -268,6 +269,21 @@ function apply_presentation_display_mode(displayMode) {
     document.body.classList.toggle('presentation-background-only', blank);
     document.body.classList.toggle('presentation-blackout', presentationDisplayMode === 'blackout');
     document.body.classList.toggle('presentation-view', mode === 'view');
+    var banner = document.querySelector('.presentation-blank-banner');
+    if (banner) {
+        clearTimeout(display_warning_timer);
+        if (presentationDisplayMode === 'blackout') {
+            banner.textContent = '!!! SLIDES ARE CURRENTLY BLACKED OUT !!!';
+        }
+        else if (presentationDisplayMode === 'blank') {
+            banner.textContent = '!!! SLIDES ARE CURRENTLY BLANKED !!!';
+        }
+        else {
+            display_warning_timer = setTimeout(function() {
+                banner.textContent = '!!! SLIDES ARE CURRENTLY BLANKED !!!';
+            }, 220);
+        }
+    }
 }
 
 document.addEventListener('presentation:slides-loaded', function() {
@@ -330,6 +346,32 @@ function get_song_lyrics(content, language) {
     }
     let baseLanguage = language.split('-')[0];
     return typeof content[baseLanguage] === 'string' ? content[baseLanguage] : '';
+}
+
+function split_song_lines(lines, fragment) {
+    if (fragment > 0) {
+        lines = lines.filter(function(line) {
+            return line.trim() !== '-';
+        });
+        let pages = [];
+        for (let i = 0; i < lines.length; i += fragment) {
+            pages.push(lines.slice(i, i + fragment));
+        }
+        return pages.length ? pages : [[]];
+    }
+
+    let pages = [];
+    let page = [];
+    lines.forEach(function(line) {
+        if (line.trim() === '-') {
+            if (page.length) pages.push(page);
+            page = [];
+        } else {
+            page.push(line);
+        }
+    });
+    if (page.length) pages.push(page);
+    return pages.length ? pages : [[]];
 }
 
 // Helper function to safely extract lines from either a list or raw text
@@ -438,8 +480,8 @@ function load_slides(lang) {
             section.setAttribute('data-background-opacity', 1);
             section.setAttribute('data-background-brightness', get_slide_background_brightness(data));
         }
-        fragment = data.style.fragment;
-        if(data.type == 'info') {
+        fragment = Number(data.style.fragment) || 0;
+        if(data.type == 'info' || data.type == 'bible') {
             if (Array.isArray(data.content)) {
                 data.content.forEach(function(content, contentIndex) {
                     let sub_section = document.createElement('section');
@@ -536,18 +578,17 @@ function load_slides(lang) {
                                 .filter(line => line)
                         };
                     });
-                    let maxLines = languageLines.reduce(
-                        (max, language) => Math.max(max, language.lines.length), 0);
-                    let linesPerPage = fragment > 0 ? fragment : Math.max(maxLines, 1);
-                    let pageCount = Math.max(1, Math.ceil(maxLines / linesPerPage));
+                    let languagePages = languageLines.map(function(language) {
+                        return split_song_lines(language.lines, fragment);
+                    });
+                    let pageCount = languagePages.reduce(
+                        (max, pages) => Math.max(max, pages.length), 1);
 
                     for (let page = 0; page < pageCount; page++) {
-                        let languageContent = languageLines.map(function(language) {
+                        let languageContent = languageLines.map(function(language, index) {
                             return {
                                 code: language.code,
-                                html: language.lines
-                                    .slice(page * linesPerPage, (page + 1) * linesPerPage)
-                                    .join('<br/>')
+                                html: (languagePages[index][page] || []).join('<br/>')
                             };
                         });
                         let sub_section = document.createElement('section');
@@ -596,8 +637,8 @@ function _load_slides() {
             section.setAttribute('data-background-opacity', 1);
             section.setAttribute('data-background-brightness', get_slide_background_brightness(data));
         }
-        fragment = data.style.fragment;
-        if(data.type == 'info') {
+        fragment = Number(data.style.fragment) || 0;
+        if(data.type == 'info' || data.type == 'bible') {
             if (Array.isArray(data.content)) {
                 data.content.forEach(function(content, contentIndex) {
                     let sub_section = document.createElement('section');
@@ -805,7 +846,9 @@ function handle_presentation_response(data) {
     // TODO: For musician key change
     key_change = data.key;
     console.log('Server sent: pos:', pos, 'order', order, 'msg:', msg, 'key:', key_change, 'dynamic:', dynamic, 'from:', from);
-    if (from!= mode) {
+    if (from != mode ||
+            (mode === 'admin' && typeof presenter_mobile_sync !== 'undefined' &&
+                presenter_mobile_sync)) {
         var currentIndices = Reveal.getIndices();
         slide_refreshed = currentIndices.h !== pos ||
             (Number.isInteger(currentIndices.v) ? currentIndices.v : 0) !== order;

@@ -114,7 +114,7 @@
         return Boolean(slide && (
             slide.type === 'google-slides' ||
             slide.type === 'google-slides-pdf' ||
-            (slide.type === 'info' && slide.notes === 'Bible')
+            slide.type === 'bible'
         ));
     }
 

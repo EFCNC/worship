@@ -1,0 +1,2263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Presenter (Mobile)</title>
+    <script src="/static/vendor/jquery/jquery.js"></script>
+    <script src="/static/vendor/socket.io/socket.io.js"></script>
+    <script src="/static/js/presentation.js"></script>
+    <script src="/static/js/config.js"></script>
+    <script src="/static/js/bible.js"></script>
+    <script src="/static/js/google_slides.js"></script>
+    <link href="/static/css/presentation.css" rel="stylesheet">
+    <link href="/static/css/google_slides_import.css" rel="stylesheet">
+    <link rel="stylesheet" href="/static/vendor/reveal/reset.css">
+    <link rel="stylesheet" href="/static/vendor/reveal/reveal.css">
+    <link rel="stylesheet" href="/static/vendor/reveal/theme/black.css">
+    <script src="/static/vendor/reveal/reveal.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/icon?family=Material+Icons">
+    <style>
+        :root {
+            color-scheme: dark;
+            --accent: #00dfbd;
+            --panel: #17191c;
+            --panel-2: #202329;
+            --line: #343941;
+            --muted: #9aa1ab;
+        }
+
+        * { box-sizing: border-box; }
+        html, body { height: 100%; margin: 0; overflow: hidden; background: #0c0d0f; }
+        body { color: #f5f7fa; font: 14px/1.45 system-ui, -apple-system, sans-serif; }
+        button, input, select, textarea { font: inherit; }
+        button { cursor: pointer; }
+
+        .power-layout {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr);
+            --desktop-nav-width: 280px;
+            gap: 12px;
+            height: 100dvh;
+            padding: 12px;
+        }
+
+        .presenter {
+            display: none;
+        }
+
+        .presenter-header {
+            display: grid;
+            grid-template-columns: 1fr auto 1fr;
+            align-items: center;
+            gap: 12px;
+            min-height: 48px;
+        }
+
+        .presenter-title {
+            overflow: hidden;
+            margin: 0;
+            color: var(--accent);
+            font-size: clamp(18px, 2vw, 26px);
+            text-align: center;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .neighbor {
+            overflow: hidden;
+            color: var(--muted);
+            font-size: 12px;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .neighbor:last-child { text-align: right; }
+
+        .stage {
+            display: grid;
+            place-items: center;
+            min-width: 0;
+            min-height: 0;
+            overflow: hidden;
+            background: #050505;
+            border: 1px solid var(--line);
+            border-radius: 10px;
+        }
+
+        .stage .reveal {
+            width: min(100%, calc((100dvh - 150px) * 16 / 9));
+            aspect-ratio: 16 / 9;
+        }
+
+        #slide_notes {
+            max-height: 90px;
+            overflow: auto;
+            padding: 10px 4px 2px;
+            color: #d7dbe1;
+            text-align: center;
+        }
+
+        .sidebar {
+            display: grid;
+            position: relative;
+            grid-column: 1;
+            grid-row: 1;
+            grid-template-rows: auto minmax(0, 1fr);
+            min-width: 0;
+            min-height: 0;
+            overflow: hidden;
+            background: var(--panel);
+            border: 1px solid var(--line);
+            border-radius: 10px;
+        }
+
+        @media (min-width: 801px) {
+            .power-layout {
+                grid-template-columns: var(--desktop-nav-width) minmax(0, 1fr);
+            }
+
+            .sidebar {
+                grid-column: 1;
+                grid-template-rows: auto minmax(0, 1fr);
+                overflow: visible;
+            }
+
+            .menu-toggle { display: inline-grid; place-items: center; }
+
+            .tabs {
+                position: static;
+                width: auto;
+                min-height: 0;
+                border: 0;
+                border-bottom: 1px solid var(--line);
+                border-radius: 0;
+                box-shadow: none;
+                overflow-y: auto;
+            }
+
+            .tabs[hidden] { display: none; }
+
+            .panel {
+                position: absolute;
+                top: 0;
+                bottom: 0;
+                left: calc(var(--desktop-nav-width) + 12px);
+                width: calc(100vw - var(--desktop-nav-width) - 36px);
+                z-index: 10;
+                grid-row: auto;
+                background: var(--panel);
+                border: 1px solid var(--line);
+                border-radius: 10px;
+            }
+
+            .power-layout.desktop-nav-collapsed {
+                --desktop-nav-width: 58px;
+                grid-template-columns: var(--desktop-nav-width) minmax(0, 1fr);
+            }
+
+            .power-layout.desktop-nav-collapsed .sidebar {
+                grid-template-columns: minmax(0, 1fr);
+            }
+
+            .power-layout.desktop-nav-collapsed .controller-header {
+                grid-template-columns: 42px;
+                justify-content: center;
+                padding: 8px 0;
+            }
+
+            .power-layout.desktop-nav-collapsed .display-controls {
+                display: none;
+            }
+
+            /* Collapsed: the same menu, showing icons only */
+            .power-layout.desktop-nav-collapsed .tabs {
+                justify-items: center;
+                padding: 8px 0;
+                scrollbar-width: none;
+            }
+
+            .power-layout.desktop-nav-collapsed .tab,
+            .power-layout.desktop-nav-collapsed .section-menu-row,
+            .power-layout.desktop-nav-collapsed .section-menu-add,
+            .power-layout.desktop-nav-collapsed .section-menu-settings {
+                display: flex;
+                position: relative;
+                align-items: center;
+                justify-content: center;
+                width: 42px;
+                height: 42px;
+                padding: 0;
+            }
+
+            .power-layout.desktop-nav-collapsed .tab span,
+            .power-layout.desktop-nav-collapsed .section-menu-title,
+            .power-layout.desktop-nav-collapsed .section-menu-add span {
+                display: none;
+            }
+
+            .power-layout.desktop-nav-collapsed .section-menu-list {
+                justify-items: center;
+                width: 42px;
+            }
+
+            .power-layout.desktop-nav-collapsed .section-menu-live {
+                position: absolute;
+                top: 4px;
+                right: 4px;
+            }
+
+            .power-layout.desktop-nav-collapsed .section-menu-actions {
+                grid-template-columns: 42px;
+            }
+
+            #lyrics_list,
+            #bible_list,
+            #slides_list {
+                display: grid;
+                grid-template-columns: 1fr;
+                align-items: start;
+                gap: 12px;
+            }
+
+            .section-card {
+                display: grid;
+                grid-template-columns: repeat(5, minmax(0, 1fr));
+                gap: 8px;
+            }
+
+            .section-card-head {
+                grid-column: 1 / -1;
+                margin-bottom: 2px;
+            }
+
+            .section-card > .thumbnail-card {
+                margin-top: 0;
+            }
+
+            .section-card .lyrics-thumbnail-frame {
+                width: 100%;
+                aspect-ratio: 16 / 9;
+                min-height: 0;
+                padding: 4px;
+            }
+            .lyrics-thumbnail-text { font-size: 14px; }
+            .section-card .thumbnail-frame { width: 100%; }
+        }
+
+        @media (min-width: 801px) and (max-width: 1100px) {
+            #lyrics_list,
+            #bible_list,
+            #slides_list {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .controller-header {
+            display: grid;
+            grid-template-columns: auto 1fr;
+            align-items: center;
+            gap: 8px;
+            padding: 8px;
+            border-bottom: 1px solid var(--line);
+        }
+
+        .menu-toggle,
+        .display-button {
+            min-height: 42px;
+            border: 1px solid var(--line);
+            border-radius: 7px;
+            background: #202329;
+            color: #fff;
+            font-weight: 700;
+        }
+
+        .menu-toggle {
+            width: 42px;
+            font-size: 20px;
+        }
+
+        .display-controls {
+            display: flex;
+            justify-content: flex-end;
+            gap: 8px;
+        }
+
+        .display-button {
+            padding: 0 14px;
+        }
+
+        .display-button[aria-pressed="true"] {
+            border-color: var(--accent);
+            background: #15312d;
+            color: var(--accent);
+        }
+
+        .tabs {
+            position: absolute;
+            top: 58px;
+            bottom: 8px;
+            left: 8px;
+            z-index: 20;
+            display: grid;
+            grid-template-columns: 1fr;
+            align-content: start;
+            gap: 4px;
+            width: min(320px, calc(100vw - 16px));
+            padding: 8px;
+            background: #17191c;
+            border: 1px solid var(--line);
+            border-radius: 0 8px 8px 0;
+            box-shadow: 0 12px 30px rgba(0,0,0,.55);
+            overflow-y: auto;
+        }
+
+        .tabs[hidden] { display: none; }
+
+        @media (min-width: 801px) {
+            .tabs {
+                position: static !important;
+                top: auto !important;
+                bottom: auto !important;
+                left: auto !important;
+                z-index: auto !important;
+                width: auto !important;
+                max-height: none;
+                border: 0;
+                border-bottom: 1px solid var(--line);
+                border-radius: 0;
+                box-shadow: none;
+                overflow-y: auto;
+            }
+            .tabs[hidden] { display: none; }
+            .menu-toggle { display: inline-grid; place-items: center; }
+        }
+
+        .tab {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            min-height: 42px;
+            padding: 8px 12px;
+            border: 1px solid transparent;
+            border-radius: 7px;
+            background: transparent;
+            color: var(--muted);
+            font-size: 16px;
+            font-weight: 700;
+            text-align: left;
+        }
+
+        .tab i { width: 18px; text-align: center; }
+
+        .tab[aria-selected="true"] {
+            border-color: #087c6b;
+            background: #15312d;
+            color: var(--accent);
+        }
+
+        .section-menu-list {
+            display: grid;
+            gap: 4px;
+            margin-top: 8px;
+            padding-top: 8px;
+            border-top: 1px solid var(--line);
+        }
+
+        .section-menu-row {
+            display: grid;
+            grid-template-columns: 22px minmax(0, 1fr) auto;
+            align-items: center;
+            gap: 8px;
+            width: 100%;
+            padding: 9px 10px;
+            border: 1px solid transparent;
+            border-radius: 6px;
+            background: transparent;
+            color: #e7e9ed;
+            font-size: 15px;
+            text-align: left;
+        }
+
+        .section-menu-row:hover {
+            border-color: #4b5664;
+            background: #252a31;
+        }
+
+        .section-menu-row.is-preview {
+            border-color: #087c6b;
+            color: var(--accent);
+        }
+
+        .section-menu-row i { text-align: center; }
+        .section-menu-title {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .section-menu-live {
+            display: block;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #ff4d5a;
+            box-shadow: 0 0 7px rgba(255,77,90,.75);
+            opacity: 0;
+        }
+
+        .section-menu-row.is-live .section-menu-live { opacity: 1; }
+
+        .section-menu-actions {
+            display: grid;
+            grid-template-columns: 1fr auto;
+            gap: 6px;
+            margin-top: 8px;
+            padding-top: 8px;
+            border-top: 1px solid var(--line);
+        }
+
+        .section-menu-add,
+        .section-menu-settings {
+            min-height: 40px;
+            border: 1px solid var(--line);
+            border-radius: 6px;
+            background: #202329;
+            color: #fff;
+        }
+
+        .section-menu-add {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        .section-menu-settings { width: 40px; }
+
+        .panel {
+            min-height: 0;
+            overflow-y: auto;
+            padding: 12px;
+        }
+
+        .panel[hidden] { display: none; }
+        .panel-heading {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            margin: 0 0 12px;
+        }
+
+        .panel-heading h2 { margin: 0; font-size: 17px; }
+        .count { color: var(--muted); font-size: 12px; }
+
+        .section-card {
+            margin-bottom: 12px;
+            padding: 10px;
+            background: var(--panel-2);
+            border: 1px solid var(--line);
+            border-radius: 8px;
+        }
+
+        .section-card-head {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 8px;
+        }
+
+        .section-card-meta {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .section-jump {
+            overflow: hidden;
+            padding: 4px 0;
+            border: 0;
+            background: transparent;
+            color: #fff;
+            font-weight: 700;
+            text-align: left;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .thumbnail-card {
+            display: block;
+            width: 100%;
+            margin-top: 8px;
+            padding: 5px;
+            border: 1px solid #3c434d;
+            border-radius: 7px;
+            background: #121417;
+            color: #fff;
+            text-align: left;
+            cursor: pointer;
+        }
+
+        .thumbnail-card:hover,
+        .thumbnail-card.is-current { border-color: var(--accent); }
+
+        .thumbnail-label {
+            display: block;
+            margin-bottom: 5px;
+            color: var(--muted);
+            font-size: 13px;
+            text-transform: uppercase;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .thumbnail-label.is-first { color: #fff; font-weight: 700; }
+
+        .thumbnail-frame {
+            display: block;
+            position: relative;
+            width: min(100%, 280px);
+            aspect-ratio: 16 / 9;
+            margin: 0 auto;
+            overflow: hidden;
+            background: #000;
+            border-radius: 4px;
+        }
+
+        .mini-reveal-wrapper {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 1280px;
+            height: 720px;
+            margin: 0;
+            transform: scale(.21875);
+            transform-origin: top left;
+            pointer-events: none;
+        }
+
+        .mini-reveal-wrapper .slides {
+            display: flex !important;
+            align-items: center;
+            justify-content: center;
+            width: 100% !important;
+            height: 100% !important;
+            margin: 0 !important;
+            transform: none !important;
+        }
+
+        .mini-reveal-wrapper .slides section {
+            display: flex !important;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            position: relative !important;
+            top: auto !important;
+            left: auto !important;
+            transform: none !important;
+            opacity: 1 !important;
+            pointer-events: none !important;
+            user-select: none !important;
+        }
+
+        .mini-reveal-wrapper .slides section > div {
+            width: 100%;
+        }
+
+        .lyrics-thumbnail-frame {
+            display: grid;
+            place-items: center;
+            width: 100%;
+            aspect-ratio: 16 / 9;
+            min-height: 0;
+            padding: 18px;
+            overflow: hidden;
+            background: #050505;
+            border-radius: 4px;
+            text-align: center;
+        }
+
+        .lyrics-thumbnail-text {
+            max-width: 100%;
+            color: #fff;
+            font-size: clamp(14px, 2.1vw, 22px);
+            font-weight: 700;
+            line-height: 1.35;
+            overflow-wrap: anywhere;
+            white-space: pre-line;
+        }
+
+        .edit-song-button {
+            min-width: 38px;
+            padding: 6px 8px;
+            border: 1px solid #4c5663;
+            border-radius: 5px;
+            background: #252a31;
+            color: #fff;
+            font-size: 18px;
+            line-height: 1;
+        }
+
+        .paint-button {
+            min-width: 38px;
+            margin-right: 6px;
+            padding: 6px 8px;
+            border: 1px solid #4c5663;
+            border-radius: 5px;
+            background: #252a31;
+            color: #fff;
+            font-size: 18px;
+            line-height: 1;
+        }
+
+        .search-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+        .search-row input, .editor textarea {
+            width: 100%;
+            padding: 9px;
+            border: 1px solid var(--line);
+            border-radius: 6px;
+            background: #101215;
+            color: #fff;
+        }
+
+        .search-row button, .editor-actions button {
+            padding: 9px 12px;
+            border: 1px solid #087c6b;
+            border-radius: 6px;
+            background: #15312d;
+            color: var(--accent);
+            font-weight: 700;
+        }
+
+        #bible_status { min-height: 20px; margin: 8px 0; color: var(--muted); }
+        #bible_status.is-error { color: #ff8a8a; }
+        .bible-preview {
+            margin-top: 8px;
+            padding: 10px;
+            border: 1px solid var(--line);
+            border-radius: 7px;
+            background: #101215;
+            white-space: pre-wrap;
+        }
+
+        #bible_add {
+            width: 100%;
+            margin-top: 8px;
+            padding: 9px;
+            border: 1px solid #087c6b;
+            border-radius: 6px;
+            background: #15312d;
+            color: var(--accent);
+            font-weight: 700;
+        }
+
+        #bible_add[hidden] { display: none; }
+
+        .editor-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 100;
+            display: grid;
+            align-items: start;
+            justify-items: center;
+            padding: 16px;
+            background: rgba(0,0,0,.72);
+        }
+
+        .editor-backdrop[hidden] { display: none; }
+        .editor {
+            width: min(1080px, 100%);
+            max-height: 94dvh;
+            margin: 0;
+            overflow: auto;
+            padding: 16px;
+            background: var(--panel);
+            border: 1px solid #4a5360;
+            border-radius: 10px;
+        }
+
+        .editor h2 { margin-top: 0; }
+        .editor label { display: block; margin-top: 12px; color: var(--muted); }
+        .editor-fragment {
+            display: flex !important;
+            align-items: center;
+            gap: 8px;
+            margin: 12px 0;
+        }
+
+        .editor-fragment select {
+            padding: 6px;
+            border: 1px solid var(--line);
+            border-radius: 5px;
+            background: #101215;
+            color: #fff;
+        }
+        .language-editor {
+            position: relative;
+            margin-top: 5px;
+        }
+
+        .language-editor pre,
+        .language-editor textarea {
+            width: 100%;
+            min-height: 120px;
+            margin: 0;
+            padding: 9px;
+            border: 1px solid var(--line);
+            border-radius: 6px;
+            font: 14px/1.55 Consolas, Monaco, monospace;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+        }
+
+        .language-editor pre {
+            position: absolute;
+            inset: 0;
+            overflow: hidden;
+            background: #101215;
+            color: #fff;
+            pointer-events: none;
+        }
+
+        .language-editor textarea {
+            min-height: 120px;
+            position: relative;
+            display: block;
+            background: transparent;
+            color: transparent;
+            caret-color: #fff;
+            overflow: hidden;
+            resize: none;
+        }
+
+        .language-editor textarea:focus { outline: 1px solid #6d7784; }
+        .language-editor .hl-verse { color: #3182ce; font-weight: 700; }
+        .language-editor .hl-prechorus { color: #d69e2e; font-weight: 700; }
+        .language-editor .hl-chorus { color: #38a169; font-weight: 700; }
+        .language-editor .hl-postchorus { color: #805ad5; font-weight: 700; }
+        .language-editor .hl-bridge { color: #e53e3e; font-weight: 700; }
+        .language-editor .hl-break { color: #718096; font-weight: 700; }
+        .language-editor .hl-break-hint { color: #a0aec0; font-style: italic; font-weight: 400; }
+        .editor label.language-origin { color: #69d6ff; }
+        .editor label.language-region { color: #ffd166; }
+        .editor label.language-origin .language-editor { border-left: 3px solid #69d6ff; }
+        .editor label.language-region .language-editor { border-left: 3px solid #ffd166; }
+        .delete-bible-button {
+            padding: 2px;
+            border: 0;
+            border-radius: 3px;
+            background: transparent;
+            color: #9aa1ab;
+            font-size: 16px;
+        }
+
+        .delete-bible-button:hover {
+            background: #2b2024;
+            color: #ff9aa3;
+        }
+
+        .delete-bible-button .material-icons {
+            display: block;
+            font-size: 20px;
+        }
+
+        .background-dialog {
+            width: min(760px, 100%);
+        }
+
+        .add-dialog,
+        .reorder-dialog {
+            width: min(520px, 100%);
+        }
+
+        .add-options {
+            display: grid;
+            gap: 8px;
+            margin-top: 16px;
+        }
+
+        .add-option {
+            display: grid;
+            grid-template-columns: 30px minmax(0, 1fr);
+            align-items: center;
+            gap: 10px;
+            min-height: 54px;
+            padding: 10px 12px;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            background: #202329;
+            color: #fff;
+            text-align: left;
+        }
+
+        .add-option:hover { border-color: var(--accent); }
+
+        .reorder-list {
+            display: grid;
+            gap: 8px;
+            max-height: 60dvh;
+            overflow-y: auto;
+            margin-top: 14px;
+        }
+
+        .reorder-row {
+            display: grid;
+            grid-template-columns: 30px minmax(0, 1fr) auto;
+            align-items: center;
+            gap: 8px;
+            padding: 8px;
+            border: 1px solid var(--line);
+            border-radius: 7px;
+            background: #202329;
+        }
+
+        .reorder-row i { color: var(--muted); }
+        .reorder-title {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .reorder-actions { display: flex; gap: 5px; }
+        .reorder-actions button {
+            width: 34px;
+            height: 34px;
+            border: 1px solid #4c5663;
+            border-radius: 5px;
+            background: #121417;
+            color: #fff;
+        }
+
+        .background-dialog-preview {
+            position: relative;
+            width: 100%;
+            aspect-ratio: 16 / 9;
+            margin: 12px 0;
+            overflow: hidden;
+            background-color: #000;
+            background-position: center;
+            background-size: cover;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+        }
+
+        .background-dialog-preview .background-layer {
+            position: absolute;
+            inset: 0;
+            background-position: center;
+            background-size: cover;
+        }
+
+        .background-dialog-preview .preview-slide {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            pointer-events: none;
+            user-select: none;
+        }
+
+        .background-dialog-preview .background-preview-scale {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 1280px;
+            height: 720px;
+            transform-origin: top left;
+            pointer-events: none;
+        }
+
+        .background-dialog-preview .background-preview-scale .slides {
+            display: flex !important;
+            align-items: center;
+            justify-content: center;
+            width: 100% !important;
+            height: 100% !important;
+            margin: 0 !important;
+            transform: none !important;
+        }
+
+        .background-dialog-preview .background-preview-scale .slides section {
+            display: flex !important;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            position: relative !important;
+            width: 100% !important;
+            height: 100% !important;
+            top: auto !important;
+            left: auto !important;
+            transform: none !important;
+            opacity: 1 !important;
+        }
+
+        .background-dialog-preview .preview-slide > div {
+            width: 100%;
+            text-align: center;
+        }
+
+        .background-dialog-preview .preview-slide > div {
+            width: 100%;
+        }
+
+        .background-options {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+            gap: 8px;
+            max-height: 180px;
+            overflow: auto;
+        }
+
+        .background-option {
+            aspect-ratio: 16 / 9;
+            padding: 0;
+            overflow: hidden;
+            border: 2px solid transparent;
+            border-radius: 6px;
+            background: #000;
+        }
+
+        .background-option.is-selected { border-color: var(--accent); }
+        .background-option img {
+            display: block;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .brightness-row {
+            display: grid;
+            grid-template-columns: auto 1fr auto;
+            align-items: center;
+            gap: 10px;
+            margin-top: 12px;
+        }
+        .editor-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+        .editor-actions button:last-child { border-color: #59616c; background: #262b32; color: #fff; }
+
+        @media (max-width: 800px) {
+            html, body { overflow: hidden; }
+            .power-layout {
+                grid-template-columns: 1fr;
+                grid-template-rows: minmax(0, 1fr);
+                height: 100dvh;
+                padding: 6px;
+            }
+            .presenter { display: none; }
+            .sidebar { grid-column: 1; grid-row: 1; min-height: 0; }
+            .panel { padding: 10px; }
+        }
+    </style>
+</head>
+<body>
+    <main class="power-layout">
+        <section class="presenter" aria-label="Presenter">
+            <div class="presenter-header">
+                <div class="neighbor" id="previous-section"></div>
+                <h1 class="presenter-title" id="current-section"></h1>
+                <div class="neighbor" id="next-section"></div>
+            </div>
+            <div class="stage">
+                <div class="reveal">
+                    <div class="slides"></div>
+                    <div class="presentation-blank-banner" role="status" aria-live="polite">!!! SLIDES ARE CURRENTLY BLANKED !!!</div>
+                </div>
+            </div>
+            <div id="slide_notes"></div>
+        </section>
+
+        <aside class="sidebar">
+            <div class="controller-header">
+                <button class="menu-toggle" id="controller_menu" type="button"
+                    aria-label="Open controller menu" aria-expanded="false"
+                    aria-controls="controller_tabs">&#9776;</button>
+                <div class="display-controls">
+                    <button class="display-button" type="button" data-action="blank"
+                        aria-pressed="false">Blank</button>
+                    <button class="display-button" type="button" data-action="blackout"
+                        aria-pressed="false">Blackout</button>
+                </div>
+            </div>
+            <div class="tabs" id="controller_tabs" role="tablist"
+                aria-label="Presenter controls" hidden>
+                <button class="tab" id="slides-tab" type="button" role="tab" title="All Slides"
+                    aria-selected="false" aria-controls="slides-panel" tabindex="-1">
+                    <i class="fas fa-images" aria-hidden="true"></i><span>All Slides</span>
+                </button>
+                <button class="tab" id="lyrics-tab" type="button" role="tab" title="Lyrics" aria-selected="true" aria-controls="lyrics-panel">
+                    <i class="fas fa-music" aria-hidden="true"></i><span>Lyrics</span>
+                </button>
+                <div class="section-menu-list" id="section_menu_list"></div>
+                <div class="section-menu-actions">
+                    <button class="section-menu-add" id="section_menu_add" type="button"
+                        aria-label="Add" title="Add">
+                        <i class="fas fa-plus" aria-hidden="true"></i><span>Add</span>
+                    </button>
+                    <button class="section-menu-settings" id="section_menu_settings"
+                        type="button" aria-label="Reorder sections" title="Reorder sections">
+                        <i class="fas fa-gear" aria-hidden="true"></i>
+                    </button>
+                </div>
+            </div>
+            <section class="panel" id="lyrics-panel" role="tabpanel" aria-labelledby="lyrics-tab">
+                <div class="panel-heading"><h2>Lyrics</h2><span class="count" id="lyrics_count"></span></div>
+                <div id="lyrics_list"></div>
+            </section>
+            <section class="panel" id="bible-panel" role="tabpanel" aria-labelledby="bible-tab" hidden>
+                <div class="panel-heading"><h2>Bible</h2><span class="count" id="bible_count"></span></div>
+                <div class="search-row">
+                    <input id="bible_query" type="text" placeholder="John 3:16-17 or 約翰福音 3:16-17" aria-label="Bible reference">
+                    <button id="bible_search" type="button">Search</button>
+                </div>
+                <div id="bible_status" role="status"></div>
+                <div id="bible_preview"></div>
+                <button id="bible_add" type="button" hidden>Add Bible Column</button>
+                <div id="bible_list"></div>
+            </section>
+            <section class="panel" id="slides-panel" role="tabpanel" aria-labelledby="slides-tab" hidden>
+                <div class="panel-heading"><h2>Slides</h2><span class="count" id="slides_count"></span></div>
+                <div id="slides_list"></div>
+            </section>
+        </aside>
+    </main>
+
+    <div class="editor-backdrop" id="lyrics_editor" hidden>
+        <div class="editor" role="dialog" aria-modal="true" aria-labelledby="lyrics_editor_title">
+            <h2 id="lyrics_editor_title">Edit presentation lyrics</h2>
+            <p class="count">Changes apply to this service copy only.</p>
+            <label class="editor-fragment" for="lyrics_fragment">Lines per slide
+                <select id="lyrics_fragment">
+                    <option value="0">-</option>
+                    <option value="2">2</option>
+                    <option value="4">4</option>
+                    <option value="6">6</option>
+                    <option value="8">8</option>
+                </select>
+            </label>
+            <div id="lyrics_fields"></div>
+            <div class="editor-actions">
+                <button id="lyrics_save" type="button">Save</button>
+                <button id="lyrics_cancel" type="button">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="editor-backdrop" id="background_dialog" hidden>
+        <div class="editor background-dialog" role="dialog" aria-modal="true"
+            aria-labelledby="background_dialog_title">
+            <h2 id="background_dialog_title">Set column background</h2>
+            <p class="count">The background and brightness apply to every slide in this column.</p>
+            <div class="background-dialog-preview" id="background_preview"></div>
+            <div class="background-options" id="background_options"></div>
+            <div class="brightness-row">
+                <label for="background_brightness">Brightness</label>
+                <input id="background_brightness" type="range" min="0" max="100" value="100">
+                <output id="background_brightness_value" for="background_brightness">100%</output>
+            </div>
+            <div class="editor-actions">
+                <button id="background_apply" type="button">Apply</button>
+                <button id="background_cancel" type="button">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="editor-backdrop" id="add_dialog" hidden>
+            <div class="editor add-dialog" role="dialog" aria-modal="true"
+                aria-labelledby="add_dialog_title">
+                <h2 id="add_dialog_title">Add a section</h2>
+                <div class="add-options">
+                    <button class="add-option" type="button" data-add="song">
+                        <i class="fas fa-music" aria-hidden="true"></i><span>Add a song</span>
+                    </button>
+                    <button class="add-option" type="button" data-add="bible">
+                        <i class="fas fa-book-bible" aria-hidden="true"></i><span>Add Bible slides</span>
+                    </button>
+                    <button class="add-option" type="button" data-add="slides">
+                        <i class="fas fa-images" aria-hidden="true"></i><span>Import a slide deck</span>
+                    </button>
+                </div>
+                <div class="editor-actions">
+                    <button id="add_cancel" type="button">Cancel</button>
+                </div>
+            </div>
+    </div>
+
+    <div class="editor-backdrop" id="reorder_dialog" hidden>
+            <div class="editor reorder-dialog" role="dialog" aria-modal="true"
+                aria-labelledby="reorder_dialog_title">
+                <h2 id="reorder_dialog_title">Reorder sections</h2>
+                <p class="count">Use the arrows to move columns in the presentation.</p>
+                <div class="reorder-list" id="reorder_list"></div>
+                <div class="editor-actions">
+                    <button id="reorder_done" type="button">Done</button>
+            </div>
+        </div>
+    </div>
+
+<script>
+    mode = 'admin';
+    presenter_mobile_sync = true;
+    presentation = {{ presentation|tojson }};
+    slides = presentation['data'];
+    setting = presentation['setting'];
+    pos = presentation['pos'][0];
+    order = presentation['pos'][1];
+    w_id = presentation['id'];
+    background = presentation['background'] || [];
+
+    var editorState = null;
+    var biblePending = null;
+    var backgroundDialogState = null;
+    var previewSectionIndex = null;
+    var allSlidesMode = false;
+
+    function plainText(value) {
+        var text = String(value || '').replace(/<br\s*\/?>/gi, '\n');
+        var element = document.createElement('div');
+        element.innerHTML = text;
+        return (element.textContent || '').replace(/\s+\n/g, '\n').trim();
+    }
+
+    function escapeHtml(value) {
+        return String(value || '').replace(/[&<>"']/g, function(character) {
+            return {
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#39;'
+            }[character];
+        });
+    }
+
+    function sectionTitle(index) {
+        return plainText(slides[index] && slides[index].title) || 'Untitled section';
+    }
+
+    function sectionIcon(slide) {
+        if (slide && slide.type === 'song') {
+            return 'fa-music';
+        }
+        if (isBibleSlide(slide)) {
+            return 'fa-book-bible';
+        }
+        return 'fa-images';
+    }
+
+    function renderSectionMenu() {
+        var list = document.getElementById('section_menu_list');
+        list.replaceChildren();
+        slides.forEach(function(slide, index) {
+            var button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'section-menu-row';
+            button.dataset.section = index;
+            button.title = sectionTitle(index);
+            button.setAttribute('aria-label', sectionTitle(index));
+            button.classList.toggle('is-live', index === pos);
+            button.innerHTML = '<i class="fas ' + sectionIcon(slide) +
+                '" aria-hidden="true"></i><span class="section-menu-title">' +
+                escapeHtml(sectionTitle(index)) + '</span>' +
+                '<span class="section-menu-live" aria-hidden="true"></span>';
+            list.appendChild(button);
+        });
+        updatePreviewHighlight();
+    }
+
+    function renderReorderDialog() {
+        var list = document.getElementById('reorder_list');
+        list.replaceChildren();
+        slides.forEach(function(slide, index) {
+            var row = document.createElement('div');
+            row.className = 'reorder-row';
+            row.innerHTML = '<i class="fas fa-grip-lines" aria-hidden="true"></i>' +
+                '<span class="reorder-title">' + escapeHtml(sectionTitle(index)) + '</span>' +
+                '<span class="reorder-actions">' +
+                '<button type="button" data-reorder="up" data-index="' + index +
+                    '" aria-label="Move up"' + (index === 0 ? ' disabled' : '') + '>' +
+                    '<i class="fas fa-arrow-up" aria-hidden="true"></i></button>' +
+                '<button type="button" data-reorder="down" data-index="' + index +
+                    '" aria-label="Move down"' + (index === slides.length - 1 ? ' disabled' : '') + '>' +
+                    '<i class="fas fa-arrow-down" aria-hidden="true"></i></button></span>';
+            list.appendChild(row);
+        });
+    }
+
+    function moveSection(fromIndex, direction) {
+        var toIndex = direction === 'up' ? fromIndex - 1 : fromIndex + 1;
+        if (fromIndex < 0 || toIndex < 0 || toIndex >= slides.length) {
+            return;
+        }
+        var currentSlide = slides[pos];
+        var moved = slides.splice(fromIndex, 1)[0];
+        slides.splice(toIndex, 0, moved);
+        pos = slides.indexOf(currentSlide);
+        order = 0;
+        renderReorderDialog();
+        renderSectionMenu();
+        update_json(false, {
+            success: function() {
+                load_slides();
+                Reveal.sync();
+                Reveal.slide(pos, order);
+            }
+        });
+    }
+
+    function setTab(tabName, keepPreview) {
+        document.querySelectorAll('.tab').forEach(function(tab) {
+            var active = tab.id === tabName + '-tab';
+            tab.setAttribute('aria-selected', String(active));
+            tab.tabIndex = active ? 0 : -1;
+        });
+        document.querySelectorAll('.panel').forEach(function(panel) {
+            panel.hidden = panel.id !== tabName + '-panel';
+        });
+        if (!keepPreview) {
+            previewSectionIndex = null;
+        }
+        updatePreviewHighlight();
+        if (!window.matchMedia('(min-width: 801px)').matches) {
+            document.getElementById('controller_tabs').hidden = true;
+            document.getElementById('controller_menu').setAttribute('aria-expanded', 'false');
+        }
+    }
+
+    function jumpTo(sectionIndex, verticalIndex) {
+        if (!Number.isInteger(sectionIndex) || !slides[sectionIndex]) {
+            return;
+        }
+        pos = sectionIndex;
+        order = Number.isInteger(verticalIndex) ? verticalIndex : 0;
+        Reveal.slide(sectionIndex, verticalIndex);
+        sendPowerPosition();
+        updateNavigation();
+    }
+
+    function sendPowerPosition() {
+        socket.emit('control', {
+            type: 'pos',
+            value: [pos, order],
+            from: 'admin'
+        });
+    }
+
+    function updateNavigation() {
+        document.getElementById('previous-section').textContent =
+            pos > 0 ? sectionTitle(pos - 1) : 'Start';
+        document.getElementById('current-section').textContent = sectionTitle(pos);
+        document.getElementById('next-section').textContent =
+            pos < slides.length - 1 ? sectionTitle(pos + 1) : 'End';
+        document.querySelectorAll('.thumbnail-card').forEach(function(card) {
+            card.classList.toggle('is-current',
+                Number(card.dataset.section) === pos && Number(card.dataset.vertical) === order);
+        });
+        document.querySelectorAll('.section-menu-row').forEach(function(row) {
+            row.classList.toggle('is-live', Number(row.dataset.section) === pos);
+        });
+        window.requestAnimationFrame(scrollCurrentThumbnail);
+    }
+
+    function updatePreviewHighlight() {
+        document.querySelectorAll('.section-menu-row').forEach(function(row) {
+            row.classList.toggle('is-preview',
+                previewSectionIndex !== null &&
+                Number(row.dataset.section) === previewSectionIndex);
+        });
+    }
+
+    function scrollCurrentThumbnail() {
+        var current = document.querySelector(
+            '.thumbnail-card[data-section="' + pos + '"][data-vertical="' + order + '"]');
+        var panel = current && current.closest('.panel');
+        if (!current || !panel || panel.hidden) {
+            return;
+        }
+        var targetTop = current.offsetTop - panel.clientHeight * 0.32 +
+            current.offsetHeight / 2;
+        panel.scrollTo({ top: Math.max(0, targetTop), behavior: 'smooth' });
+    }
+
+    function getRenderedVerticals(sectionIndex) {
+        var rendered = [];
+        var previous = null;
+        for (var i = 0; i < 99; i++) {
+            var slide = Reveal.getSlide(sectionIndex, i);
+            if (!slide || (i > 0 && slide === previous)) {
+                break;
+            }
+            rendered.push({ verticalIndex: i, slide: slide });
+            previous = slide;
+        }
+        return rendered;
+    }
+
+    function makeThumbnailCard(sectionIndex, verticalIndex, label, renderedSlide, isFirst) {
+        var card = document.createElement('div');
+        card.className = 'thumbnail-card';
+        card.dataset.section = sectionIndex;
+        card.dataset.vertical = verticalIndex;
+        card.tabIndex = 0;
+        card.setAttribute('role', 'button');
+        var previewUrl = renderedSlide.dataset.googlePreview ||
+            renderedSlide.dataset.googleThumbnail;
+        if (previewUrl) {
+            card.innerHTML = '<span class="thumbnail-label' + (isFirst ? ' is-first' : '') + '">' +
+                escapeHtml(label) + '</span>' +
+                '<div class="thumbnail-frame"><img src="' + escapeHtml(previewUrl) +
+                '" alt="" style="width:100%;height:100%;object-fit:contain;display:block;"></div>';
+            return card;
+        }
+        var clone = renderedSlide.cloneNode(true);
+        clone.removeAttribute('contenteditable');
+        clone.removeAttribute('tabindex');
+        clone.setAttribute('inert', '');
+        clone.setAttribute('aria-hidden', 'true');
+        clone.querySelectorAll('[contenteditable], [tabindex]').forEach(function(element) {
+            element.removeAttribute('contenteditable');
+            element.removeAttribute('tabindex');
+            element.setAttribute('inert', '');
+        });
+        card.innerHTML = '<span class="thumbnail-label' + (isFirst ? ' is-first' : '') + '">' +
+            escapeHtml(label) + '</span>' +
+            '<div class="thumbnail-frame"><div class="reveal mini-reveal-wrapper">' +
+            '<div class="slides">' + clone.outerHTML + '</div></div></div>';
+        thumbnailObserver.observe(card.querySelector('.thumbnail-frame'));
+        return card;
+    }
+
+    function makeLyricsThumbnailCard(sectionIndex, verticalIndex, label, renderedSlide, isFirst) {
+        var card = document.createElement('div');
+        card.className = 'thumbnail-card';
+        card.dataset.section = sectionIndex;
+        card.dataset.vertical = verticalIndex;
+        card.tabIndex = 0;
+        card.setAttribute('role', 'button');
+        var primary = renderedSlide.querySelector('.song[data-language]') ||
+            renderedSlide.querySelector('.origin');
+        var text = primary ? plainText(primary.innerHTML) : '';
+        card.innerHTML = '<span class="thumbnail-label' + (isFirst ? ' is-first' : '') + '">' +
+            escapeHtml(label) + '</span>' +
+            '<div class="lyrics-thumbnail-frame"><div class="lyrics-thumbnail-text">' +
+            escapeHtml(text) + '</div></div>';
+        thumbnailObserver.observe(card.querySelector('.lyrics-thumbnail-frame'));
+        return card;
+    }
+
+    function fitThumbnail(frame) {
+        var width = frame.clientWidth;
+        if (!width) {
+            return;
+        }
+        var slideClone = frame.querySelector('.mini-reveal-wrapper');
+        if (slideClone) {
+            slideClone.style.transform = 'scale(' + width / 1280 + ')';
+            return;
+        }
+        var text = frame.querySelector('.lyrics-thumbnail-text');
+        if (!text) {
+            return;
+        }
+        var style = window.getComputedStyle(frame);
+        var room = frame.clientHeight -
+            parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+        var fontSize = width / 16;
+        text.style.fontSize = fontSize + 'px';
+        while (text.offsetHeight > room && fontSize > 4) {
+            fontSize -= 0.5;
+            text.style.fontSize = fontSize + 'px';
+        }
+    }
+
+    // Fires when a thumbnail first appears and whenever its size changes
+    var thumbnailObserver = new ResizeObserver(function(entries) {
+        entries.forEach(function(entry) {
+            fitThumbnail(entry.target);
+        });
+    });
+
+    function appendThumbnailCards(container, sectionIndex) {
+        var verticals = getRenderedVerticals(sectionIndex);
+        var nameIndexes = {};
+        verticals.forEach(function(item, index) {
+            var nameElement = item.slide.querySelector('[name]');
+            var name = nameElement ? nameElement.getAttribute('name') : '';
+            var groupIndex = 0;
+            if (name) {
+                nameIndexes[name] = (nameIndexes[name] || 0) + 1;
+                groupIndex = nameIndexes[name];
+            }
+            var label = format_sequence_slide_label(name || 'Slide ' + (index + 1), groupIndex);
+            container.appendChild(makeThumbnailCard(
+                sectionIndex, item.verticalIndex, label, item.slide, groupIndex === 1));
+        });
+    }
+
+    function appendLyricsThumbnailCards(container, sectionIndex) {
+        var verticals = getRenderedVerticals(sectionIndex);
+        var groupCounts = Object.create(null);
+        var nameIndexes = {};
+        verticals.forEach(function(item) {
+            var nameElement = item.slide.querySelector('[name]');
+            var name = nameElement ? nameElement.getAttribute('name') : '';
+            var sourceOrder = item.slide.getAttribute('order');
+            var groupKey = name ? JSON.stringify([name, sourceOrder]) : null;
+            if (groupKey) {
+                groupCounts[groupKey] = (groupCounts[groupKey] || 0) + 1;
+            }
+        });
+        verticals.forEach(function(item, index) {
+            var nameElement = item.slide.querySelector('[name]');
+            var name = nameElement ? nameElement.getAttribute('name') : '';
+            var sourceOrder = item.slide.getAttribute('order');
+            var groupKey = name ? JSON.stringify([name, sourceOrder]) : null;
+            var groupIndex = 0;
+            if (groupKey && groupCounts[groupKey] > 1) {
+                nameIndexes[groupKey] = (nameIndexes[groupKey] || 0) + 1;
+                groupIndex = nameIndexes[groupKey];
+            }
+            var label = format_sequence_slide_label(name || 'Slide ' + (index + 1), groupIndex);
+            container.appendChild(makeLyricsThumbnailCard(
+                sectionIndex, item.verticalIndex, label, item.slide,
+                groupIndex === 1 || groupIndex === 0));
+        });
+    }
+
+    function renderLyrics() {
+        var list = document.getElementById('lyrics_list');
+        list.replaceChildren();
+        var songCount = 0;
+
+        slides.forEach(function(slide, sectionIndex) {
+            if (slide.type !== 'song' ||
+                    (previewSectionIndex !== null && sectionIndex !== previewSectionIndex)) {
+                return;
+            }
+            songCount++;
+            var card = document.createElement('article');
+            card.className = 'section-card';
+            card.dataset.section = sectionIndex;
+            card.innerHTML = '<div class="section-card-head">' +
+                '<button class="section-jump" type="button" data-section="' + sectionIndex + '">' +
+                    escapeHtml(sectionTitle(sectionIndex)) + '</button>' +
+                '<div><button class="paint-button" type="button" data-section="' + sectionIndex +
+                    '" data-background-song="' + sectionIndex + '" aria-label="Set column background" ' +
+                    'title="Set column background"><i class="fas fa-fill-drip" aria-hidden="true"></i></button>' +
+                    '<button class="edit-song-button" type="button" data-section="' + sectionIndex +
+                    '" data-edit-song="' + sectionIndex + '" aria-label="Edit full song" ' +
+                    'title="Edit full song"><i class="fas fa-pencil-alt" aria-hidden="true"></i></button></div></div>';
+            appendLyricsThumbnailCards(card, sectionIndex);
+            list.appendChild(card);
+        });
+
+        document.getElementById('lyrics_count').textContent = songCount + ' songs';
+        updateNavigation();
+    }
+
+    function isBibleSlide(slide) {
+        return slide && slide.type === 'bible';
+    }
+
+    function renderBible() {
+        var list = document.getElementById('bible_list');
+        list.replaceChildren();
+        var bibleCount = 0;
+        slides.forEach(function(slide, sectionIndex) {
+            if (!isBibleSlide(slide)) {
+                return;
+            }
+            bibleCount++;
+            var card = document.createElement('article');
+            card.className = 'section-card';
+            card.dataset.section = sectionIndex;
+            card.innerHTML = '<div class="section-card-head"><button class="section-jump" type="button" ' +
+                'data-section="' + sectionIndex + '">' + escapeHtml(sectionTitle(sectionIndex)) +
+                '</button><span class="section-card-meta"><button class="paint-button" type="button" ' +
+                'data-section="' + sectionIndex + '" data-background-song="' + sectionIndex +
+                '" aria-label="Set column background" title="Set column background">' +
+                '<i class="fas fa-fill-drip" aria-hidden="true"></i></button>' +
+                '<button class="delete-bible-button" type="button" data-section="' +
+                sectionIndex + '" data-delete-bible="' + sectionIndex +
+                '" aria-label="Delete Bible column" title="Delete Bible column">' +
+                '<i class="material-icons" aria-hidden="true">&#xE92B;</i></button></span></div>';
+            appendThumbnailCards(card, sectionIndex);
+            list.appendChild(card);
+        });
+        document.getElementById('bible_count').textContent = bibleCount + ' sections';
+    }
+
+    function renderSlides() {
+        var list = document.getElementById('slides_list');
+        list.replaceChildren();
+        var count = 0;
+        slides.forEach(function(slide, sectionIndex) {
+            if (previewSectionIndex !== null && sectionIndex !== previewSectionIndex) {
+                return;
+            }
+            if (previewSectionIndex === null && !allSlidesMode &&
+                    (slide.type === 'song' || isBibleSlide(slide))) {
+                return;
+            }
+            count++;
+            var card = document.createElement('article');
+            card.className = 'section-card';
+            card.dataset.section = sectionIndex;
+            var deleteButton = slide.type === 'google-slides' ||
+                slide.type === 'google-slides-pdf' ||
+                isBibleSlide(slide) ?
+                '<button class="delete-bible-button" type="button" data-section="' +
+                    sectionIndex + '" data-delete-' +
+                    (isBibleSlide(slide) ? 'bible' : 'slides') + '="' + sectionIndex +
+                    '" aria-label="Delete ' + (isBibleSlide(slide) ? 'Bible' : 'slide') +
+                    ' column" title="Delete ' + (isBibleSlide(slide) ? 'Bible' : 'slide') +
+                    ' column">' +
+                    '<i class="material-icons" aria-hidden="true">&#xE92B;</i></button>' : '';
+            var paintButton = slide.type === 'info' || isBibleSlide(slide) ?
+                    '<button class="paint-button" type="button" data-section="' + sectionIndex +
+                        '" data-background-song="' + sectionIndex +
+                        '" aria-label="Set column background" title="Set column background">' +
+                        '<i class="fas fa-fill-drip" aria-hidden="true"></i></button>' : '';
+            card.innerHTML = '<div class="section-card-head"><button class="section-jump" type="button" ' +
+                'data-section="' + sectionIndex + '">' + escapeHtml(sectionTitle(sectionIndex)) +
+                '</button><span class="section-card-meta"><span class="count">' +
+                escapeHtml(slide.type || 'slide') + '</span>' + paintButton + deleteButton +
+                '</span></div>';
+            appendThumbnailCards(card, sectionIndex);
+            list.appendChild(card);
+        });
+        document.getElementById('slides_count').textContent =
+            count + (count === 1 ? ' section' : ' sections');
+    }
+
+    function deleteBibleColumn(sectionIndex) {
+        if (!slides[sectionIndex] || !isBibleSlide(slides[sectionIndex])) {
+            return;
+        }
+        if (!window.confirm('Delete this Bible column from the presentation copy?')) {
+            return;
+        }
+        if (slides.length === 1) {
+            window.alert('A presentation must contain at least one slide.');
+            return;
+        }
+        var currentSlide = slides[pos];
+        var deletingCurrent = sectionIndex === pos;
+        slides.splice(sectionIndex, 1);
+        pos = deletingCurrent ?
+            Math.max(0, sectionIndex - 1) :
+            slides.indexOf(currentSlide);
+        order = 0;
+        update_json(false, {
+            success: function() {
+                load_slides();
+                Reveal.sync();
+                Reveal.slide(pos, order);
+            }
+        });
+    }
+
+    function deleteSlidesColumn(sectionIndex) {
+        var slide = slides[sectionIndex];
+        if (!slide || (slide.type !== 'google-slides' &&
+                slide.type !== 'google-slides-pdf')) {
+            return;
+        }
+        if (!window.confirm('Delete this slide column from the presentation copy?')) {
+            return;
+        }
+        if (slides.length === 1) {
+            window.alert('A presentation must contain at least one slide.');
+            return;
+        }
+        var currentSlide = slides[pos];
+        var deletingCurrent = sectionIndex === pos;
+        slides.splice(sectionIndex, 1);
+        pos = deletingCurrent ?
+            Math.max(0, sectionIndex - 1) :
+            slides.indexOf(currentSlide);
+        order = 0;
+        update_json(false, {
+            success: function() {
+                if (typeof GoogleSlides !== 'undefined' &&
+                        typeof GoogleSlides.deleteImportAssets === 'function') {
+                    GoogleSlides.deleteImportAssets(slide);
+                }
+                load_slides();
+                Reveal.sync();
+                Reveal.slide(pos, order);
+            }
+        });
+    }
+
+    function fullSongText(slide, key) {
+        return (slide.content || []).map(function(item) {
+            var name = item.name ? '[' + item.name + ']\n' : '';
+            return name + plainText(item[key] || '');
+        }).join('\n\n');
+    }
+
+    function highlightLyrics(text) {
+        var structureClasses = {
+            verse: 'hl-verse',
+            chorus: 'hl-chorus',
+            bridge: 'hl-bridge',
+            'pre-chorus': 'hl-prechorus',
+            prechorus: 'hl-prechorus',
+            'post-chorus': 'hl-postchorus',
+            postchorus: 'hl-postchorus'
+        };
+        var escaped = escapeHtml(text);
+        escaped = escaped.replace(/\[([^\]]+)\]/gi, function(match, tag) {
+            var baseTag = tag.toLowerCase().trim().replace(/\s*\d+$/, '');
+            var className = structureClasses[baseTag] || 'hl-verse';
+            return '<span class="' + className + '">[' + tag + ']</span>';
+        });
+        escaped = escaped.replace(/^-(?=\n|$)/gm,
+            '<span class="hl-break">-</span><span class="hl-break-hint"> (split slide)</span>');
+        if (escaped.endsWith('\n')) {
+            escaped += ' ';
+        }
+        return escaped;
+    }
+
+    function updateLyricsHighlight(textarea) {
+        var highlighter = textarea.parentElement.querySelector('pre');
+        if (highlighter) {
+            highlighter.innerHTML = highlightLyrics(textarea.value);
+        }
+    }
+
+    function resizeLyricsEditor(textarea) {
+        textarea.style.height = 'auto';
+        textarea.style.height = textarea.scrollHeight + 'px';
+        updateLyricsHighlight(textarea);
+    }
+
+    function parseFullSong(text, originalItems, key) {
+        var lines = text.replace(/\r/g, '').split('\n');
+        var blocks = [];
+        var currentName = null;
+        var currentLines = [];
+        var sawMarker = false;
+
+        function flush() {
+            if (currentName !== null || currentLines.length) {
+                blocks.push({
+                    name: currentName,
+                    text: currentLines.join('\n').trim()
+                });
+            }
+            currentName = null;
+            currentLines = [];
+        }
+
+        lines.forEach(function(line) {
+            var marker = line.match(/^\s*\[([^\]]+)\]\s*$/);
+            if (marker) {
+                sawMarker = true;
+                flush();
+                currentName = marker[1];
+            } else {
+                currentLines.push(line);
+            }
+        });
+        flush();
+
+        if (!sawMarker) {
+            blocks = text.replace(/\r/g, '').split(/\n\s*\n/)
+                .map(function(block) { return { name: null, text: block.trim() }; })
+                .filter(function(block) { return block.text; });
+        }
+
+        return blocks.map(function(block, index) {
+            var original = originalItems[index];
+            return {
+                name: block.name || (original && original.name) || 'lyrics-' + (index + 1),
+                text: block.text
+            };
+        });
+    }
+
+    function openLyricsEditor(sectionIndex) {
+        var slide = slides[sectionIndex];
+        editorState = { sectionIndex: sectionIndex };
+        var fields = document.getElementById('lyrics_fields');
+        fields.replaceChildren();
+
+        var languages = Array.isArray(slide.lang) ? slide.lang : (slide.lang ? [slide.lang] : []);
+        var firstItem = slide.content && slide.content[0] ? slide.content[0] : {};
+        var keys = slide.content && slide.content[0] && slide.content[0].manual ?
+            ['origin_text', 'region_text'] :
+            languages.concat(Object.keys(firstItem).filter(function(key) {
+                return key !== 'name' && key !== 'manual' && !languages.includes(key);
+            }));
+
+        keys.forEach(function(key) {
+            var label = document.createElement('label');
+            label.className = key === 'origin_text' || key.indexOf('zh') === 0 ?
+                'language-origin' :
+                key === 'region_text' || key.indexOf('en') === 0 ?
+                    'language-region' : 'language-' + key;
+            label.textContent = key === 'origin_text' ? 'Chinese / primary' :
+                key === 'region_text' ? 'English / secondary' : key;
+            var textarea = document.createElement('textarea');
+            textarea.dataset.key = key;
+            textarea.value = fullSongText(slide, key);
+            textarea.spellcheck = false;
+            var editor = document.createElement('div');
+            editor.className = 'language-editor';
+            var highlight = document.createElement('pre');
+            highlight.setAttribute('aria-hidden', 'true');
+            editor.appendChild(highlight);
+            editor.appendChild(textarea);
+            label.appendChild(editor);
+            fields.appendChild(label);
+        });
+        document.getElementById('lyrics_editor').hidden = false;
+        var backdrop = document.getElementById('lyrics_editor');
+        var editor = backdrop.querySelector('.editor');
+        backdrop.scrollTop = 0;
+        editor.scrollTop = 0;
+        document.getElementById('lyrics_fragment').value =
+            String(Number(slide.style && slide.style.fragment) || 0);
+        fields.querySelectorAll('textarea').forEach(function(textarea) {
+            textarea.addEventListener('input', function() {
+                resizeLyricsEditor(textarea);
+            });
+            resizeLyricsEditor(textarea);
+        });
+        var firstTextarea = fields.querySelector('textarea');
+        if (firstTextarea) {
+            firstTextarea.focus({ preventScroll: true });
+        }
+        window.requestAnimationFrame(function() {
+            backdrop.scrollTop = 0;
+            editor.scrollTop = 0;
+        });
+    }
+
+    function saveLyrics() {
+        if (!editorState) {
+            return;
+        }
+        var slide = slides[editorState.sectionIndex];
+        var originalItems = slide.content || [];
+        var isManual = Boolean(originalItems[0] && originalItems[0].manual);
+        var nextItems = null;
+        slide.style.fragment = Number(document.getElementById('lyrics_fragment').value) || 0;
+        document.querySelectorAll('#lyrics_fields textarea').forEach(function(textarea) {
+            var key = textarea.dataset.key;
+            var blocks = parseFullSong(textarea.value, originalItems, key);
+            if (!nextItems) {
+                nextItems = blocks.map(function(block) {
+                    var oldItem = originalItems.find(function(item) {
+                        return item.name === block.name;
+                    }) || {};
+                    var item = Object.assign({}, oldItem, { name: block.name });
+                    if (isManual) {
+                        item.manual = true;
+                    }
+                    item[key] = isManual ? block.text.replace(/\n/g, '<br/>') : block.text;
+                    return item;
+                });
+            } else {
+                blocks.forEach(function(block) {
+                    var item = nextItems.find(function(next) {
+                        return next.name === block.name;
+                    });
+                    if (!item) {
+                        item = { name: block.name };
+                        if (isManual) {
+                            item.manual = true;
+                        }
+                        nextItems.push(item);
+                    }
+                    item[key] = isManual ? block.text.replace(/\n/g, '<br/>') : block.text;
+                });
+            }
+        });
+        slide.content = nextItems || [];
+        document.getElementById('lyrics_editor').hidden = true;
+        editorState = null;
+        update_json(false, {
+            success: function() {
+                load_slides();
+                Reveal.sync();
+                Reveal.slide(pos, order);
+            }
+        });
+    }
+
+    function searchBible() {
+        var query = document.getElementById('bible_query').value.trim();
+        var status = document.getElementById('bible_status');
+        var preview = document.getElementById('bible_preview');
+        if (!query) {
+            status.textContent = 'Enter a reference.';
+            status.className = 'is-error';
+            return;
+        }
+        status.textContent = 'Searching…';
+        status.className = '';
+        preview.textContent = '';
+        lookup_bilingual_passage(query).then(function(passage) {
+            biblePending = { passage: passage, pages: buildBiblePages(passage) };
+            status.textContent = passage.title.zh + ' · ' + passage.title.en;
+            preview.textContent = biblePending.pages.length + ' page' +
+                (biblePending.pages.length === 1 ? '' : 's') + ' ready';
+            document.getElementById('bible_add').hidden = false;
+        }).catch(function(error) {
+            biblePending = null;
+            document.getElementById('bible_add').hidden = true;
+            status.textContent = error.message || 'Lookup failed.';
+            status.className = 'is-error';
+        });
+    }
+
+    function buildBiblePages(passage) {
+        var groups = [];
+        var current = null;
+        passage.verses.forEach(function(verse) {
+            var zhLines = verse.zh ? Math.ceil(Array.from(verse.zh).length / 20) : 0;
+            var enLines = verse.en ? Math.ceil(Array.from(verse.en).length / 52) : 0;
+            var verseLines = zhLines + enLines;
+            if (current && current.lines + verseLines > 9) {
+                current = null;
+            }
+            if (!current) {
+                current = { verses: [], lines: 0 };
+                groups.push(current);
+            }
+            current.verses.push(verse);
+            current.lines += verseLines;
+        });
+        return groups.map(function(group) {
+            var verseNumbers = group.verses.map(function(verse) {
+                return verse.number;
+            });
+            return {
+                name: passage.chapter + ':' + format_verse_ranges(verseNumbers),
+                origin_text: group.verses.filter(function(verse) {
+                    return verse.zh;
+                }).map(function(verse) {
+                    return '<sup>' + verse.number + '</sup> ' +
+                        $('<div>').text(verse.zh).html().replace(/\r?\n/g, '<br/>');
+                }).join('<br/>'),
+                region_text: group.verses.filter(function(verse) {
+                    return verse.en;
+                }).map(function(verse) {
+                    return '<sup>' + verse.number + '</sup> ' +
+                        $('<div>').text(verse.en).html().replace(/\r?\n/g, '<br/>');
+                }).join('<br/>'),
+                manual: true
+            };
+        });
+    }
+
+    function addBibleSlide() {
+        if (!biblePending) {
+            return;
+        }
+        var targetIndex = slides.length;
+        var title = biblePending.passage.title.zh + ' · ' +
+            biblePending.passage.title.en;
+        slides.splice(targetIndex, 0, {
+            id: -1,
+            manual: true,
+            title: title,
+            notes: 'Bible',
+            style: {
+                align: '',
+                background: '',
+                brightness: 1,
+                opacity: 1,
+                fragment: 0,
+                color: ''
+            },
+            author: '',
+            lyricist: '',
+            ccli: '',
+            book: '',
+            copyright: '',
+            key: '',
+            type: 'bible',
+            content: biblePending.pages
+        });
+        biblePending = null;
+        document.getElementById('bible_add').hidden = true;
+        document.getElementById('bible_preview').textContent = '';
+        document.getElementById('bible_status').textContent = 'Bible column added.';
+        update_json(false, {
+            success: function() {
+                load_slides();
+                Reveal.sync();
+                Reveal.slide(pos, order);
+            }
+        });
+    }
+
+    function renderBackgroundPreview() {
+        if (!backgroundDialogState) {
+            return;
+        }
+        var state = backgroundDialogState;
+        var preview = document.getElementById('background_preview');
+        var rendered = Reveal.getSlide(state.sectionIndex, state.verticalIndex) ||
+            Reveal.getSlide(state.sectionIndex);
+        preview.replaceChildren();
+        var backgroundLayer = document.createElement('div');
+        backgroundLayer.className = 'background-layer';
+        backgroundLayer.style.backgroundImage =
+            state.background ? 'url("' + state.background + '")' : 'none';
+        backgroundLayer.style.filter = 'brightness(' + state.brightness + ')';
+        preview.appendChild(backgroundLayer);
+        if (rendered) {
+            var scale = document.createElement('div');
+            scale.className = 'background-preview-scale';
+            var reveal = document.createElement('div');
+            reveal.className = 'reveal';
+            var slides = document.createElement('div');
+            slides.className = 'slides';
+            var clone = rendered.cloneNode(true);
+            clone.className = 'preview-slide';
+            clone.removeAttribute('contenteditable');
+            clone.removeAttribute('tabindex');
+            clone.setAttribute('inert', '');
+            clone.querySelectorAll('[contenteditable], [tabindex]').forEach(function(element) {
+                element.removeAttribute('contenteditable');
+                element.removeAttribute('tabindex');
+                element.setAttribute('inert', '');
+            });
+            slides.appendChild(clone);
+            reveal.appendChild(slides);
+            scale.appendChild(reveal);
+            preview.appendChild(scale);
+            var previewScale = preview.clientWidth / 1280;
+            scale.style.transform = 'scale(' + previewScale + ')';
+        }
+        document.getElementById('background_brightness').value =
+            String(Math.round(state.brightness * 100));
+        document.getElementById('background_brightness_value').value =
+            Math.round(state.brightness * 100) + '%';
+        document.querySelectorAll('.background-option').forEach(function(option) {
+            option.classList.toggle('is-selected', option.dataset.background === state.background);
+        });
+    }
+
+    function openBackgroundDialog(sectionIndex) {
+        var slide = slides[sectionIndex];
+        if (!slide) {
+            return;
+        }
+        backgroundDialogState = {
+            sectionIndex: sectionIndex,
+            verticalIndex: sectionIndex === pos ? order : 0,
+            background: slide.style.background || '',
+            brightness: get_slide_background_brightness(slide)
+        };
+        var dialog = document.getElementById('background_dialog');
+        dialog.hidden = false;
+        dialog.scrollTop = 0;
+        dialog.querySelector('.editor').scrollTop = 0;
+        renderBackgroundPreview();
+        fetch('/API/backgrounds').then(function(response) {
+            if (!response.ok) {
+                throw new Error('Background list failed.');
+            }
+            return response.json();
+        }).then(function(urls) {
+            var options = document.getElementById('background_options');
+            options.replaceChildren();
+            urls.forEach(function(url) {
+                var button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'background-option';
+                button.dataset.background = url;
+                var image = document.createElement('img');
+                image.src = url;
+                image.alt = '';
+                button.appendChild(image);
+                options.appendChild(button);
+            });
+            renderBackgroundPreview();
+        }).catch(function(error) {
+            document.getElementById('background_options').textContent = error.message;
+        });
+    }
+
+    function openAddDialog() {
+        var dialog = document.getElementById('add_dialog');
+        dialog.hidden = false;
+        dialog.scrollTop = 0;
+        dialog.querySelector('.editor').scrollTop = 0;
+    }
+
+    function openReorderDialog() {
+        renderReorderDialog();
+        var dialog = document.getElementById('reorder_dialog');
+        dialog.hidden = false;
+        dialog.scrollTop = 0;
+        dialog.querySelector('.editor').scrollTop = 0;
+    }
+
+    function applyBackgroundDialog() {
+        if (!backgroundDialogState) {
+            return;
+        }
+        var sectionIndex = backgroundDialogState.sectionIndex;
+        var slide = slides[sectionIndex];
+        slide.style.background = backgroundDialogState.background;
+        slide.style.brightness = backgroundDialogState.brightness;
+        slide.style.opacity = 1;
+        var background = Reveal.getSlideBackground(sectionIndex);
+        if (background && background.children.length) {
+            background.children[0].style.backgroundImage =
+                backgroundDialogState.background ?
+                    'url("' + backgroundDialogState.background + '")' : 'none';
+        }
+        apply_slide_background_brightness(sectionIndex, backgroundDialogState.brightness);
+        document.getElementById('background_dialog').hidden = true;
+        backgroundDialogState = null;
+        update_json();
+    }
+
+    document.querySelectorAll('.tab').forEach(function(tab) {
+        tab.addEventListener('click', function() {
+            previewSectionIndex = null;
+            allSlidesMode = tab.id === 'slides-tab';
+            var tabName = tab.id.replace('-tab', '');
+            setTab(tabName, true);
+            if (tabName === 'slides') {
+                renderSlides();
+            } else {
+                renderLyrics();
+            }
+        });
+    });
+
+    document.getElementById('controller_menu').addEventListener('click', function() {
+        var tabs = document.getElementById('controller_tabs');
+        if (window.matchMedia('(min-width: 801px)').matches) {
+            var layout = document.querySelector('.power-layout');
+            var collapsed = !layout.classList.contains('desktop-nav-collapsed');
+            layout.classList.toggle('desktop-nav-collapsed', collapsed);
+            syncDesktopNavigation();
+            return;
+        }
+        tabs.hidden = !tabs.hidden;
+        this.setAttribute('aria-expanded', String(!tabs.hidden));
+    });
+
+    document.getElementById('section_menu_add').addEventListener('click', function(event) {
+        event.preventDefault();
+        event.stopPropagation();
+        openAddDialog();
+    });
+    document.getElementById('section_menu_settings').addEventListener('click', function(event) {
+        event.preventDefault();
+        event.stopPropagation();
+        openReorderDialog();
+    });
+
+    document.addEventListener('click', function(event) {
+        var menu = document.getElementById('controller_menu');
+        var tabs = document.getElementById('controller_tabs');
+        if (window.matchMedia('(min-width: 801px)').matches) {
+            return;
+        }
+        if (!tabs.hidden && !event.target.closest('#controller_tabs') &&
+                !event.target.closest('#controller_menu')) {
+            tabs.hidden = true;
+            menu.setAttribute('aria-expanded', 'false');
+        }
+    });
+
+    document.querySelectorAll('[data-action="blank"], [data-action="blackout"]')
+        .forEach(function(button) {
+            button.addEventListener('click', function() {
+                var action = this.dataset.action;
+                var displayMode = presentationDisplayMode === action ? 'normal' : action;
+                apply_presentation_display_mode(displayMode);
+                socket.emit('control', {
+                    type: 'display_mode',
+                    value: displayMode,
+                    from: 'admin'
+                });
+            });
+        });
+
+    document.addEventListener('click', function(event) {
+        var target = event.target.closest('[data-section]');
+        if (!target) {
+            return;
+        }
+        var sectionIndex = Number(target.dataset.section);
+        if (target.matches('.section-menu-row')) {
+            previewSectionIndex = sectionIndex;
+            allSlidesMode = false;
+            var slide = slides[sectionIndex];
+            if (slide && slide.type === 'song') {
+                setTab('lyrics', true);
+                renderLyrics();
+            } else {
+                setTab('slides', true);
+                renderSlides();
+            }
+        }
+        else if (target.matches('[data-delete-slides]')) {
+            deleteSlidesColumn(sectionIndex);
+        }
+        else if (target.matches('[data-delete-bible]')) {
+            deleteBibleColumn(sectionIndex);
+        }
+        else if (target.matches('[data-background-song]')) {
+            openBackgroundDialog(sectionIndex);
+        }
+        else if (target.matches('[data-edit-song]')) {
+            openLyricsEditor(sectionIndex);
+        }
+        else if (target.matches('.section-jump')) {
+            jumpTo(sectionIndex, 0);
+        }
+        else if (target.matches('.thumbnail-card')) {
+            jumpTo(sectionIndex, Number(target.dataset.vertical));
+        }
+    });
+
+    document.addEventListener('keydown', function(event) {
+        var target = event.target.closest('.thumbnail-card');
+        if (target && (event.key === 'Enter' || event.key === ' ')) {
+            event.preventDefault();
+            jumpTo(Number(target.dataset.section), Number(target.dataset.vertical));
+        }
+    });
+
+    document.getElementById('lyrics_save').addEventListener('click', saveLyrics);
+    document.getElementById('lyrics_cancel').addEventListener('click', function() {
+        document.getElementById('lyrics_editor').hidden = true;
+        editorState = null;
+    });
+    document.getElementById('bible_search').addEventListener('click', searchBible);
+    document.getElementById('bible_add').addEventListener('click', addBibleSlide);
+    document.getElementById('bible_query').addEventListener('keydown', function(event) {
+        if (event.key === 'Enter') {
+            searchBible();
+        }
+    });
+
+    document.getElementById('background_options').addEventListener('click', function(event) {
+        var option = event.target.closest('.background-option');
+        if (!option || !backgroundDialogState) {
+            return;
+        }
+        backgroundDialogState.background = option.dataset.background;
+        renderBackgroundPreview();
+    });
+
+    document.getElementById('background_brightness').addEventListener('input', function() {
+        if (!backgroundDialogState) {
+            return;
+        }
+        backgroundDialogState.brightness = Number(this.value) / 100;
+        renderBackgroundPreview();
+    });
+
+    document.getElementById('background_apply').addEventListener('click', applyBackgroundDialog);
+    document.getElementById('background_cancel').addEventListener('click', function() {
+        document.getElementById('background_dialog').hidden = true;
+        backgroundDialogState = null;
+    });
+
+    document.querySelectorAll('[data-add]').forEach(function(button) {
+        button.addEventListener('click', function() {
+            var action = this.dataset.add;
+            document.getElementById('add_dialog').hidden = true;
+            if (action === 'song') {
+                window.location.href = '/worship/' + encodeURIComponent(w_id) + '/edit';
+            } else if (action === 'bible') {
+                setTab('bible');
+                document.getElementById('bible_query').focus();
+            } else if (action === 'slides') {
+                GoogleSlides.beginImport({
+                    appendAtEnd: true,
+                    preserveLivePosition: true
+                });
+            }
+        });
+
+    });
+
+    document.getElementById('add_cancel').addEventListener('click', function() {
+        document.getElementById('add_dialog').hidden = true;
+    });
+    document.getElementById('reorder_done').addEventListener('click', function() {
+        document.getElementById('reorder_dialog').hidden = true;
+    });
+    document.getElementById('reorder_list').addEventListener('click', function(event) {
+        var button = event.target.closest('[data-reorder]');
+        if (!button || button.disabled) {
+            return;
+        }
+        moveSection(Number(button.dataset.index), button.dataset.reorder);
+    });
+
+    document.addEventListener('presentation:slides-loaded', function() {
+        renderLyrics();
+        renderBible();
+        renderSlides();
+        renderSectionMenu();
+        updateNavigation();
+    });
+
+    function syncDesktopNavigation() {
+        var desktop = window.matchMedia('(min-width: 801px)').matches;
+        var collapsed = document.querySelector('.power-layout')
+            .classList.contains('desktop-nav-collapsed');
+        document.getElementById('controller_tabs').hidden = !desktop;
+        document.getElementById('controller_menu')
+            .setAttribute('aria-expanded', String(desktop && !collapsed));
+    }
+
+    window.matchMedia('(min-width: 801px)').addEventListener('change', syncDesktopNavigation);
+    syncDesktopNavigation();
+
+    document.addEventListener('google-slides:preview', function() {
+        renderSlides();
+        renderBible();
+    });
+
+    Reveal.initialize(presentation_reveal_options({
+        embedded: true,
+        loop: false,
+        hash: false,
+        slideNumber: true,
+        progress: true
+    }));
+    load_slides();
+
+    Reveal.on('ready', function() {
+        apply_background_brightness();
+        Reveal.slide(pos, order);
+        change_slide();
+        renderLyrics();
+        renderBible();
+        renderSlides();
+        renderSectionMenu();
+        updateNavigation();
+    });
+
+    Reveal.on('slidechanged', function(event) {
+        pos = event.indexh;
+        order = Number.isInteger(event.indexv) ? event.indexv : 0;
+        change_slide();
+        sendPowerPosition();
+        updateNavigation();
+    });
+</script>
+</body>
+</html>
