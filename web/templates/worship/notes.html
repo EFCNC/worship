@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="/static/css/chord_lyrics.css">
 <style>
 .reference {
-    padding: 0.5em;
+    padding: 0.5em 10px;
     display: flex;
     align-items: center;
     flex-wrap: wrap;
@@ -20,7 +20,7 @@
 }
 
 .song.bilingual {
-    text-align: center;
+    text-align: left;
 }
 
 .bilingual-line-pair {
@@ -28,40 +28,41 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 16px;
     align-items: start;
-    line-height: 2;
 }
 
 .bilingual-line-pair > div {
     min-width: 0;
 }
 
-.bilingual-line-pair .chunk::before {
-    top: -1.5em;
-}
-
 .bilingual-line-pair.single-language {
     grid-template-columns: minmax(0, 1fr);
 }
 
-.song_and_notes_container {
-    display: flex;
-    width: 100%;
-    align-items: center;
+.song_lyrics_container > .block {
+    align-items: flex-start;
+}
+
+.song, .song_chord, .info {
+    text-align: left;
 }
 
 .song_lyrics_container {
-    text-align: center;
-    background-color: #e0e0e0;
-    width: 50%;
+    text-align: left;
+    box-sizing: border-box;
+    padding: 0 10px;
+    font-size: 1.15em;
     position: relative;
     color: #000;
 }
 
-.notes {
-    text-align: center;
-    flex: 1;
+.song_lyrics_container span.chunk::before {
+    font-size: 0.75em;
+}
 
-    min-width: 0; 
+.notes {
+    text-align: left;
+    padding: 0 10px;
+    margin-bottom: 10px;
     overflow-wrap: break-word;
     word-break: break-word;
 }
@@ -103,7 +104,7 @@
     display: flex;
     flex-wrap: wrap;
     gap: 20px;
-    justify-content: center;
+    justify-content: flex-start;
     margin-bottom: 30px;
 }
 
@@ -122,15 +123,59 @@ h3 {
     margin-top: 0;
 }
 
-@media (max-width: 768px) {
-    .song_and_notes_container {
-        flex-direction: column;
+/* Song card */
+.songs .video-grid { margin: 0; padding: 0 10px 10px; }
+.songs .video-container { min-width: 0; }
+.songs { background: #fff; }
+.songs .reference {
+    margin: 0 -10px 12px;
+    background: #eef2e6;
+    border-bottom: 1px solid #d5ddc5;
+}
+.song_title { font-size: 1.3em; font-weight: bold; }
+.song_lyrics_container > .block { margin-bottom: 1em; break-inside: avoid; }
+.song_lyrics_container > .block > strong { color: #556b2f; }
+.notes {
+    padding: 10px 12px;
+    background: #fff8e1;
+    border-left: 4px solid #e0a800;
+    border-radius: 4px;
+}
+
+/* Wide screens: lyrics in up to two columns, notes on the right */
+@media (min-width: 900px) {
+    .song_body.has-notes {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 260px;
+        gap: 24px;
+        align-items: start;
     }
-    
-    .song_lyrics_container, .notes {
-        width: 100%;
-        margin-bottom: 10px;
+    .has-notes > .notes {
+        grid-column: 2;
+        grid-row: 1;
+        position: sticky;
+        top: 64px; /* clears the fixed nav bar */
     }
+    .has-notes > .song_lyrics_container,
+    .has-notes > .video-grid {
+        grid-column: 1;
+        grid-row: 1;
+    }
+    .song_body > .song_lyrics_container {
+        display: block;
+        columns: 2 10em;
+        column-gap: 40px;
+    }
+    /* Bilingual: 2 columns only if each can fit both languages */
+    .song_body > .song_lyrics_container:has(.bilingual) {
+        columns: 2 30em;
+    }
+}
+
+/* Full Sequence: always one column, so you only scroll down.
+   Must stay after the column rules above to override them. */
+.song_body > .song_lyrics_container.full-sequence {
+    columns: auto;
 }
 </style>
 {% endblock %}
@@ -267,35 +312,42 @@ h3 {
     }
 
     /**
-    * Transposes a single chord string (e.g., "G/B") by a specific number of steps (diff).
+    * Transposes a chord (e.g., "G/B") by diff semitones, spelled to suit targetKey.
     */
-    function transposeChord(chord, diff) {
-        if (diff === 0) return chord;
-        
-        // Determine if we should use sharps or flats based on the input chord
-        let keys = sharp.indexOf(chord.split('/')[0]) >= 0 ? sharp : flat;
-        
-        return chord.split('/').map(part => {
-            let root = part;
-            let suffix = "";
-            
-            // Handle chords like C#m or Bb7
-            if (part[1] === 'b' || part[1] === '#') {
-                root = part.substring(0, 2);
-                suffix = part.substring(2);
-            } else {
-                root = part[0];
-                suffix = part.substring(1);
-            }
+    function transposeChord(chord, diff, targetKey) {
+        if (!chord || diff % 12 === 0) return chord;
+        const keys = isFlatKey(targetKey) ? flat : sharp;
 
-            let pos = keys.indexOf(root) + diff;
-            
-            // Wrap around logic
-            if (pos >= keys.length) pos -= keys.length;
-            if (pos < 0) pos += keys.length;
-            
-            return keys[pos] + suffix;
+        return chord.split('/').map(part => {
+            const match = part.match(/^([A-G][#b]?)(.*)$/);
+            if (!match) return part;
+            const [, root, suffix] = match;
+            const pos = noteIndex(root);
+            if (pos < 0) return part;
+            return keys[(pos + diff % 12 + 12) % 12] + suffix;
         }).join('/');
+    }
+
+    function noteIndex(note) {
+        const pos = sharp.indexOf(note);
+        return pos >= 0 ? pos : flat.indexOf(note);
+    }
+
+    // Keys normally written with flats (a minor key follows its relative major)
+    function isFlatKey(key) {
+        const match = (key || '').match(/^([A-G][#b]?)(m(?!aj))?/);
+        if (!match) return false;
+        let pos = noteIndex(match[1]);
+        if (match[2]) pos = (pos + 3) % 12;
+        return ['F', 'Bb', 'Eb', 'Ab', 'Db'].includes(flat[pos]);
+    }
+
+    // The song's key after transposing, e.g. A + 1 gives Bb rather than A#
+    function getTargetKey(key, diff) {
+        if (!key || diff % 12 === 0) return key || '';
+        const sharpName = transposeChord(key, diff, 'C');
+        const flatName = transposeChord(key, diff, 'F');
+        return isFlatKey(flatName) ? flatName : sharpName;
     }
 
     /** 
@@ -368,10 +420,11 @@ h3 {
             let originContent = originText;
             if (showChords) {
                 originContent = getSectionData(primaryBlock, item.name, item.index, 'lyrics_chord') || originText;
-                if (song.transpose && song.transpose !== '0') {
-                    const keyChange = parseInt(song.transpose, 10);
+                const keyChange = parseInt(song.transpose, 10) || 0;
+                if (keyChange !== 0) {
+                    const targetKey = getTargetKey(song.song_key, keyChange);
                     originContent = originContent.replace(/(data-chord=")([^"]+)/g, (match, prefix, chord) => {
-                        return prefix + transposeChord(chord, keyChange);
+                        return prefix + transposeChord(chord, keyChange, targetKey);
                     });
                 }
             }
@@ -381,7 +434,7 @@ h3 {
                 const originLines = originContent.split(/\r?\n/);
                 const regionLines = regionText.split(/\r?\n/);
                 const lineCount = Math.max(originLines.length, regionLines.length);
-                contentHtml += '<div class="song bilingual">';
+                contentHtml += `<div class="song bilingual${showChords ? ' song_chord' : ''}">`;
                 for (let lineIndex = 0; lineIndex < lineCount; lineIndex++) {
                     const singleLanguageClass = regionText ? '' : ' single-language';
                     contentHtml += `<div class="bilingual-line-pair${singleLanguageClass}">
@@ -481,6 +534,14 @@ h3 {
         renderWorship();
     }
 
+    function renderVideos(item) {
+        const frames = (item.video || []).map(v => {
+            const videoUrl = v.replace('youtu.be/', 'www.youtube.com/embed/').replace('watch?v=', 'embed/');
+            return `<div class="video-container"><iframe src="${videoUrl}" frameborder="0" allowfullscreen></iframe></div>`;
+        }).join('');
+        return `<div class="video-grid">${frames || 'No video linked.'}</div>`;
+    }
+
     function renderWorship() {
         updateViewToggles();
         let finalHtml = '';
@@ -491,40 +552,27 @@ h3 {
                 continue;
             }
 
-            if (isVideoView) {
-                if (item.video && item.video.length > 0) {
-                    finalHtml += `<div style="text-align: center; margin-bottom: 15px; font-weight: bold; font-size: 1.2em;">${item.title}</div>`;
-                    
-                    finalHtml += `<div class="video-grid">`;
-                    item.video.forEach(v => {
-                        let videoUrl = v.replace('youtu.be/', 'www.youtube.com/embed/').replace('watch?v=', 'embed/');
-                        finalHtml += `<div class="video-container"><iframe src="${videoUrl}" frameborder="0" allowfullscreen></iframe></div>`;
-                    });
-                    finalHtml += `</div>`;
-                }
-            } else {
-                let langOrders = getSongLanguageOrder(item);
-                let lang1 = langOrders[0] || '';
-                let lang2 = langOrders[1] || '';
+            let langOrders = getSongLanguageOrder(item);
+            let lang1 = langOrders[0] || '';
+            let lang2 = langOrders[1] || '';
 
-                let currentKey = transposeChord(item.song_key, parseInt(item.transpose || 0));
-                let sequenceDisplay = isFullSequence ? `[${item.alt_sequence || ''}] (Full)` : `[${item.alt_sequence || ''}]`;
+            let currentKey = getTargetKey(item.song_key, parseInt(item.transpose, 10) || 0);
+            let sequenceDisplay = isFullSequence ? `[${item.alt_sequence || ''}] (Full)` : `[${item.alt_sequence || ''}]`;
 
-                let header = `
-                    <div class="songs">
-                        <div class="reference">
-                            ${item.title} (${currentKey})
-                            ${getLangTag(lang1)} ${getLangTag(lang2)} 
-                            ${sequenceDisplay}
-                            ${getMediaLinksHtml(item)}
-                        </div>
-                        <div class="song_and_notes_container">
-                            <div class="song_lyrics_container">${renderSongContent(item)}</div>
-                            <div class="notes">${(item.notes || '').replace(/\n/g, '<br/>')}</div>
-                        </div>
-                    </div><br/>`;
-                finalHtml += header;
-            }
+            let header = `
+                <div class="songs">
+                    <div class="reference">
+                        <span class="song_title">${item.title} (${currentKey})</span>
+                        ${getLangTag(lang1)} ${getLangTag(lang2)} 
+                        ${sequenceDisplay}
+                        ${getMediaLinksHtml(item)}
+                    </div>
+                    <div class="song_body${item.notes ? ' has-notes' : ''}">
+                    ${item.notes ? `<div class="notes"><strong>Song Notes:</strong> ${item.notes.replace(/\n/g, '<br/>')}</div>` : ''}
+                    ${isVideoView ? renderVideos(item) : `<div class="song_lyrics_container${isFullSequence ? ' full-sequence' : ''}">${renderSongContent(item)}</div>`}
+                    </div>
+                </div><br/>`;
+            finalHtml += header;
         }
         document.getElementById('worship').innerHTML = finalHtml;
         adjustChordSpacing(document.getElementById('worship'));
