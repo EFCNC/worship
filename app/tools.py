@@ -168,6 +168,55 @@ def _slide_identity(slide):
     return slide_type, 'title', slide.get('title', '')
 
 
+def _preserve_lyric_edits(generated_content, previous_content):
+    '''
+    Keep wording and "-" breaks made in the lyrics editor when a song is rebuilt.
+    The editor leaves the pre-edit lyrics in an 'original' entry. A section whose
+    library lyrics changed since then takes the new library text instead.
+    '''
+    if not isinstance(generated_content, list) or not isinstance(previous_content, list):
+        return generated_content
+    original = next((page['original'] for page in previous_content if page.get('original')), None)
+    if not original:
+        return generated_content
+    # The first page that has one is where the editor looks
+    for page in previous_content:
+        page.pop('original', None)
+
+    def words(text):
+        return [line.strip() for line in str(text or '').splitlines() if line.strip() not in ('', '-')]
+
+    library_before = {}
+    for key, text in original.items():
+        parts = re.split(r'(?m)^\[([^\]\n]+)\][ \t]*$', text.replace('\r', ''))
+        for name, body in zip(parts[1::2], parts[2::2]):
+            library_before.setdefault((key, name), []).append(words(body))
+
+    new_original = {
+        key: '\n\n'.join('[{}]\n{}'.format(page.get('name', ''), str(page.get(key, '')).strip())
+                         for page in generated_content)
+        for key in original
+    }
+
+    seen = {}
+    for page in generated_content:
+        name = page.get('name')
+        versions = [p for p in previous_content if p.get('name') == name and not p.get('manual')]
+        if not versions:
+            continue
+        # Repeats that were edited differently stay different, in order
+        version = versions[min(seen.get(name, 0), len(versions) - 1)]
+        seen[name] = seen.get(name, 0) + 1
+        for key in original:
+            library = words(page.get(key))
+            if key in version and (not library or library in library_before.get((key, name), [])):
+                page[key] = version[key]
+
+    if generated_content:
+        generated_content[0]['original'] = new_original
+    return generated_content
+
+
 def _preserve_manual_pages(generated_content, previous_content):
     """Carry custom pages forward while refreshing database-backed content."""
     if not isinstance(previous_content, list) or generated_content == previous_content:
@@ -220,7 +269,8 @@ def _preserve_slide_order(generated_slides, previous_slides):
         if match_index is not None:
             previous = previous_matches.pop(match_index)
             slide['content'] = _preserve_manual_pages(
-                slide.get('content'), previous.get('content'))
+                _preserve_lyric_edits(slide.get('content'), previous.get('content')),
+                previous.get('content'))
 
     song_slots = [i for i, slide in enumerate(previous_slides) if arranged_song(slide)]
     songs = iter(slide for slide in generated_slides if arranged_song(slide))
@@ -271,7 +321,7 @@ def create_json(id, worship=None):
             worship_date = Utils.get_worship_date(id)[0]
         else:
             worship_date = songs[0]["date"]
-            style = {'align': '', 'background': '', 'opacity': 1, 'color': '', 'bgcolor': '', 'fragment': 4}
+            style = {'align': '', 'background': '', 'opacity': 1, 'color': '', 'bgcolor': '', 'fragment': 0}
 
         template_file = os.path.join(root, 'template.json')
         with open(template_file, "r", encoding="utf-8") as f:

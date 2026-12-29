@@ -3,10 +3,14 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Presenter (Mobile)</title>
+    <title>Presenter</title>
     <script src="/static/vendor/jquery/jquery.js"></script>
     <script src="/static/vendor/socket.io/socket.io.js"></script>
     <script src="/static/js/presentation.js"></script>
+    <script src="/static/js/dialog_close.js"></script>
+    <script src="/static/vendor/sortablejs/Sortable.min.js"></script>
+    <script src="/static/js/song_sequence.js"></script>
+    <script src="/static/js/lyrics_editor.js"></script>
     <script src="/static/js/config.js"></script>
     <script src="/static/js/bible.js"></script>
     <script src="/static/js/google_slides.js"></script>
@@ -244,6 +248,10 @@
             }
             .lyrics-thumbnail-text { font-size: 14px; }
             .section-card .thumbnail-frame { width: 100%; }
+        }
+
+        @media (min-width: 801px) and (max-width: 1439px) {
+            .section-card { grid-template-columns: repeat(4, minmax(0, 1fr)); }
         }
 
         @media (min-width: 801px) and (max-width: 1100px) {
@@ -504,6 +512,22 @@
         .thumbnail-card:hover,
         .thumbnail-card.is-current { border-color: var(--accent); }
 
+        .thumbnail-card { position: relative; }
+
+        .thumbnail-card.is-current::after {
+            content: "";
+            position: absolute;
+            top: 7px;
+            right: 7px;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #ff4d5a;
+            box-shadow: 0 0 7px rgba(255,77,90,.75);
+        }
+
+        .thumbnail-card.is-current .thumbnail-label { padding-right: 14px; }
+
         .thumbnail-label {
             display: block;
             margin-bottom: 5px;
@@ -568,7 +592,15 @@
             width: 100%;
         }
 
+        .thumbnail-background {
+            position: absolute;
+            inset: 0;
+            background-position: center;
+            background-size: cover;
+        }
+
         .lyrics-thumbnail-frame {
+            position: relative;
             display: grid;
             place-items: center;
             width: 100%;
@@ -582,6 +614,8 @@
         }
 
         .lyrics-thumbnail-text {
+            position: relative;
+            text-shadow: 0 1px 3px #000;
             max-width: 100%;
             color: #fff;
             font-size: clamp(14px, 2.1vw, 22px);
@@ -589,6 +623,63 @@
             line-height: 1.35;
             overflow-wrap: anywhere;
             white-space: pre-line;
+        }
+
+        #bible_preview {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr);
+            gap: 8px;
+            margin: 8px 0;
+        }
+
+        #bible_preview:empty { display: none; }
+        #bible_preview .thumbnail-card { margin: 0; border-color: var(--line); cursor: default; }
+        #bible_preview .thumbnail-frame { width: 100%; }
+
+        @media (min-width: 801px) {
+            #bible_preview { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        }
+
+        .compose-dialog { width: min(860px, 100%); }
+        #compose_targets h3 { margin: 12px 0 6px; font-size: 14px; }
+        .compose-targets {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+            gap: 8px;
+        }
+        .compose-targets .thumbnail-card { margin: 0; }
+        .compose-targets .thumbnail-frame { width: 100%; }
+        .compose-targets .thumbnail-card.is-selected {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 2px var(--accent);
+        }
+        .delete-page-button {
+            position: absolute;
+            right: 8px;
+            bottom: 8px;
+            z-index: 2;
+            padding: 2px 8px;
+            border: 0;
+            border-radius: 4px;
+            background: rgba(0,0,0,.75);
+            color: #ff9aa3;
+        }
+        .compose-dialog input,
+        .compose-dialog textarea {
+            display: block;
+            width: 100%;
+            padding: 9px;
+            border: 1px solid var(--line);
+            border-radius: 6px;
+            background: #101215;
+            color: #fff;
+            font: inherit;
+        }
+        #compose_preview { width: min(640px, 100%); margin: 12px auto 0; }
+        .compose-inputs {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+            gap: 0 12px;
         }
 
         .edit-song-button {
@@ -682,70 +773,6 @@
 
         .editor h2 { margin-top: 0; }
         .editor label { display: block; margin-top: 12px; color: var(--muted); }
-        .editor-fragment {
-            display: flex !important;
-            align-items: center;
-            gap: 8px;
-            margin: 12px 0;
-        }
-
-        .editor-fragment select {
-            padding: 6px;
-            border: 1px solid var(--line);
-            border-radius: 5px;
-            background: #101215;
-            color: #fff;
-        }
-        .language-editor {
-            position: relative;
-            margin-top: 5px;
-        }
-
-        .language-editor pre,
-        .language-editor textarea {
-            width: 100%;
-            min-height: 120px;
-            margin: 0;
-            padding: 9px;
-            border: 1px solid var(--line);
-            border-radius: 6px;
-            font: 14px/1.55 Consolas, Monaco, monospace;
-            white-space: pre-wrap;
-            overflow-wrap: anywhere;
-        }
-
-        .language-editor pre {
-            position: absolute;
-            inset: 0;
-            overflow: hidden;
-            background: #101215;
-            color: #fff;
-            pointer-events: none;
-        }
-
-        .language-editor textarea {
-            min-height: 120px;
-            position: relative;
-            display: block;
-            background: transparent;
-            color: transparent;
-            caret-color: #fff;
-            overflow: hidden;
-            resize: none;
-        }
-
-        .language-editor textarea:focus { outline: 1px solid #6d7784; }
-        .language-editor .hl-verse { color: #3182ce; font-weight: 700; }
-        .language-editor .hl-prechorus { color: #d69e2e; font-weight: 700; }
-        .language-editor .hl-chorus { color: #38a169; font-weight: 700; }
-        .language-editor .hl-postchorus { color: #805ad5; font-weight: 700; }
-        .language-editor .hl-bridge { color: #e53e3e; font-weight: 700; }
-        .language-editor .hl-break { color: #718096; font-weight: 700; }
-        .language-editor .hl-break-hint { color: #a0aec0; font-style: italic; font-weight: 400; }
-        .editor label.language-origin { color: #69d6ff; }
-        .editor label.language-region { color: #ffd166; }
-        .editor label.language-origin .language-editor { border-left: 3px solid #69d6ff; }
-        .editor label.language-region .language-editor { border-left: 3px solid #ffd166; }
         .delete-bible-button {
             padding: 2px;
             border: 0;
@@ -816,6 +843,14 @@
         }
 
         .reorder-row i { color: var(--muted); }
+        .reorder-handle {
+            display: grid;
+            place-items: center;
+            align-self: stretch;
+            cursor: grab;
+            touch-action: none;
+        }
+        .reorder-row.is-dragging { border-color: var(--accent); background: #15312d; }
         .reorder-title {
             overflow: hidden;
             text-overflow: ellipsis;
@@ -938,7 +973,7 @@
             margin-top: 12px;
         }
         .editor-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
-        .editor-actions button:last-child { border-color: #59616c; background: #262b32; color: #fff; }
+        .editor-actions button:only-child, .editor-actions #background_cancel, .editor-actions #compose_cancel, .editor-actions #compose_back { border-color: #59616c; background: #262b32; color: #fff; }
 
         @media (max-width: 800px) {
             html, body { overflow: hidden; }
@@ -1026,27 +1061,6 @@
         </aside>
     </main>
 
-    <div class="editor-backdrop" id="lyrics_editor" hidden>
-        <div class="editor" role="dialog" aria-modal="true" aria-labelledby="lyrics_editor_title">
-            <h2 id="lyrics_editor_title">Edit presentation lyrics</h2>
-            <p class="count">Changes apply to this service copy only.</p>
-            <label class="editor-fragment" for="lyrics_fragment">Lines per slide
-                <select id="lyrics_fragment">
-                    <option value="0">-</option>
-                    <option value="2">2</option>
-                    <option value="4">4</option>
-                    <option value="6">6</option>
-                    <option value="8">8</option>
-                </select>
-            </label>
-            <div id="lyrics_fields"></div>
-            <div class="editor-actions">
-                <button id="lyrics_save" type="button">Save</button>
-                <button id="lyrics_cancel" type="button">Cancel</button>
-            </div>
-        </div>
-    </div>
-
     <div class="editor-backdrop" id="background_dialog" hidden>
         <div class="editor background-dialog" role="dialog" aria-modal="true"
             aria-labelledby="background_dialog_title">
@@ -1060,8 +1074,8 @@
                 <output id="background_brightness_value" for="background_brightness">100%</output>
             </div>
             <div class="editor-actions">
-                <button id="background_apply" type="button">Apply</button>
                 <button id="background_cancel" type="button">Cancel</button>
+                <button id="background_apply" type="button">Apply</button>
             </div>
         </div>
     </div>
@@ -1077,6 +1091,12 @@
                     <button class="add-option" type="button" data-add="bible">
                         <i class="fas fa-book-bible" aria-hidden="true"></i><span>Add Bible slides</span>
                     </button>
+                    <button class="add-option" type="button" data-add="column">
+                        <i class="fas fa-square-plus" aria-hidden="true"></i><span>Add New Slide Set</span>
+                    </button>
+                    <button class="add-option" type="button" data-add="page">
+                        <i class="fas fa-file-circle-plus" aria-hidden="true"></i><span>Add New Slide</span>
+                    </button>
                     <button class="add-option" type="button" data-add="slides">
                         <i class="fas fa-images" aria-hidden="true"></i><span>Import a slide deck</span>
                     </button>
@@ -1087,11 +1107,35 @@
             </div>
     </div>
 
+    <div class="editor-backdrop" id="compose_dialog" hidden>
+        <div class="editor compose-dialog" role="dialog" aria-modal="true"
+            aria-labelledby="compose_heading">
+            <h2 id="compose_heading">Add New Slide</h2>
+            <div id="compose_form">
+            <label>Title Name<input id="compose_title" type="text" placeholder="Enter title name"></label>
+            <div id="compose_preview" aria-label="New slide preview"></div>
+            <div class="compose-inputs">
+                <label>中文<textarea id="compose_origin" rows="4" placeholder="輸入中文內容"></textarea></label>
+                <label>English<textarea id="compose_region" rows="4" placeholder="Enter English text"></textarea></label>
+            </div>
+            </div>
+            <div id="compose_place" hidden>
+                <p>Choose the slide the new one should follow.</p>
+                <div id="compose_targets"></div>
+            </div>
+            <div class="editor-actions">
+                <button id="compose_back" type="button" hidden>Back</button>
+                <button id="compose_cancel" type="button">Cancel</button>
+                <button id="compose_add" type="button">Add</button>
+            </div>
+        </div>
+    </div>
+
     <div class="editor-backdrop" id="reorder_dialog" hidden>
             <div class="editor reorder-dialog" role="dialog" aria-modal="true"
                 aria-labelledby="reorder_dialog_title">
                 <h2 id="reorder_dialog_title">Reorder sections</h2>
-                <p class="count">Use the arrows to move columns in the presentation.</p>
+                <p class="count">Drag a handle or use the arrows to move columns in the presentation.</p>
                 <div class="reorder-list" id="reorder_list"></div>
                 <div class="editor-actions">
                     <button id="reorder_done" type="button">Done</button>
@@ -1110,7 +1154,6 @@
     w_id = presentation['id'];
     background = presentation['background'] || [];
 
-    var editorState = null;
     var biblePending = null;
     var backgroundDialogState = null;
     var previewSectionIndex = null;
@@ -1175,7 +1218,8 @@
         slides.forEach(function(slide, index) {
             var row = document.createElement('div');
             row.className = 'reorder-row';
-            row.innerHTML = '<i class="fas fa-grip-lines" aria-hidden="true"></i>' +
+            row.innerHTML = '<span class="reorder-handle" title="Drag to reorder">' +
+                '<i class="fas fa-grip-lines" aria-hidden="true"></i></span>' +
                 '<span class="reorder-title">' + escapeHtml(sectionTitle(index)) + '</span>' +
                 '<span class="reorder-actions">' +
                 '<button type="button" data-reorder="up" data-index="' + index +
@@ -1188,9 +1232,9 @@
         });
     }
 
-    function moveSection(fromIndex, direction) {
-        var toIndex = direction === 'up' ? fromIndex - 1 : fromIndex + 1;
-        if (fromIndex < 0 || toIndex < 0 || toIndex >= slides.length) {
+    function moveSection(fromIndex, toIndex) {
+        if (fromIndex === toIndex || toIndex < 0 || toIndex >= slides.length) {
+            renderReorderDialog();
             return;
         }
         var currentSlide = slides[pos];
@@ -1264,6 +1308,11 @@
     }
 
     function updatePreviewHighlight() {
+        document.querySelectorAll('.tab').forEach(function(tab) {
+            var panel = document.getElementById(tab.getAttribute('aria-controls'));
+            tab.setAttribute('aria-selected',
+                String(previewSectionIndex === null && !panel.hidden));
+        });
         document.querySelectorAll('.section-menu-row').forEach(function(row) {
             row.classList.toggle('is-preview',
                 previewSectionIndex !== null &&
@@ -1313,6 +1362,15 @@
                 '" alt="" style="width:100%;height:100%;object-fit:contain;display:block;"></div>';
             return card;
         }
+        card.innerHTML = '<span class="thumbnail-label' + (isFirst ? ' is-first' : '') + '">' +
+            escapeHtml(label) + '</span>' + miniSlideHtml(renderedSlide);
+        addThumbnailBackground(card.querySelector('.thumbnail-frame'), sectionIndex);
+        thumbnailObserver.observe(card.querySelector('.thumbnail-frame'));
+        return card;
+    }
+
+    // A scaled-down copy of a slide
+    function miniSlideHtml(renderedSlide) {
         var clone = renderedSlide.cloneNode(true);
         clone.removeAttribute('contenteditable');
         clone.removeAttribute('tabindex');
@@ -1323,12 +1381,23 @@
             element.removeAttribute('tabindex');
             element.setAttribute('inert', '');
         });
-        card.innerHTML = '<span class="thumbnail-label' + (isFirst ? ' is-first' : '') + '">' +
-            escapeHtml(label) + '</span>' +
-            '<div class="thumbnail-frame"><div class="reveal mini-reveal-wrapper">' +
+        return '<div class="thumbnail-frame"><div class="reveal mini-reveal-wrapper">' +
             '<div class="slides">' + clone.outerHTML + '</div></div></div>';
-        thumbnailObserver.observe(card.querySelector('.thumbnail-frame'));
-        return card;
+    }
+
+    // The pages "Add Bible Column" will create
+    function renderBiblePreview(pages) {
+        var preview = document.getElementById('bible_preview');
+        preview.replaceChildren.apply(preview, pages.map(function(page) {
+            var section = document.createElement('section');
+            section.appendChild(create_page_view('bible', page));
+            var card = document.createElement('div');
+            card.className = 'thumbnail-card';
+            card.innerHTML = '<span class="thumbnail-label">' + escapeHtml(page.name) + '</span>' +
+                miniSlideHtml(section);
+            thumbnailObserver.observe(card.querySelector('.thumbnail-frame'));
+            return card;
+        }));
     }
 
     function makeLyricsThumbnailCard(sectionIndex, verticalIndex, label, renderedSlide, isFirst) {
@@ -1345,8 +1414,22 @@
             escapeHtml(label) + '</span>' +
             '<div class="lyrics-thumbnail-frame"><div class="lyrics-thumbnail-text">' +
             escapeHtml(text) + '</div></div>';
+        addThumbnailBackground(card.querySelector('.lyrics-thumbnail-frame'), sectionIndex);
         thumbnailObserver.observe(card.querySelector('.lyrics-thumbnail-frame'));
         return card;
+    }
+
+    // The column's background at its set brightness, as on the live screen
+    function addThumbnailBackground(frame, sectionIndex) {
+        var slide = slides[sectionIndex];
+        if (!slide.style || !slide.style.background) {
+            return;
+        }
+        var layer = document.createElement('div');
+        layer.className = 'thumbnail-background';
+        layer.style.backgroundImage = 'url("' + slide.style.background + '")';
+        layer.style.filter = 'brightness(' + get_slide_background_brightness(slide) + ')';
+        frame.prepend(layer);
     }
 
     function fitThumbnail(frame) {
@@ -1381,6 +1464,38 @@
         });
     });
 
+    function addDeletePageButton(card, sectionIndex, renderedSlide, verticalIndex) {
+        var slide = slides[sectionIndex];
+        var index = Number(renderedSlide.getAttribute('order'));
+        var content = slide.content;
+        if (!Array.isArray(content) || content.length < 2 || !content[index] ||
+                !content[index].manual ||
+                (slide.type === 'song' && content.every(function(item) { return item.manual; }))) {
+            return;
+        }
+        var button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'delete-page-button';
+        button.dataset.section = sectionIndex;
+        button.dataset.deletePage = index;
+        button.dataset.vertical = verticalIndex;
+        button.title = 'Delete this added slide';
+        button.setAttribute('aria-label', button.title);
+        button.textContent = '×';
+        card.appendChild(button);
+    }
+
+    function deletePage(sectionIndex, contentIndex, verticalIndex) {
+        if (!window.confirm('Delete this added slide from the presentation copy?')) {
+            return;
+        }
+        slides[sectionIndex].content.splice(contentIndex, 1);
+        if (sectionIndex === pos && order > 0 && verticalIndex <= order) {
+            order--;
+        }
+        update_json(false, { success: redrawSlides });
+    }
+
     function appendThumbnailCards(container, sectionIndex) {
         var verticals = getRenderedVerticals(sectionIndex);
         var nameIndexes = {};
@@ -1393,8 +1508,10 @@
                 groupIndex = nameIndexes[name];
             }
             var label = format_sequence_slide_label(name || 'Slide ' + (index + 1), groupIndex);
-            container.appendChild(makeThumbnailCard(
-                sectionIndex, item.verticalIndex, label, item.slide, groupIndex === 1));
+            var card = makeThumbnailCard(
+                sectionIndex, item.verticalIndex, label, item.slide, groupIndex === 1);
+            addDeletePageButton(card, sectionIndex, item.slide, item.verticalIndex);
+            container.appendChild(card);
         });
     }
 
@@ -1422,9 +1539,11 @@
                 groupIndex = nameIndexes[groupKey];
             }
             var label = format_sequence_slide_label(name || 'Slide ' + (index + 1), groupIndex);
-            container.appendChild(makeLyricsThumbnailCard(
+            var card = makeLyricsThumbnailCard(
                 sectionIndex, item.verticalIndex, label, item.slide,
-                groupIndex === 1 || groupIndex === 0));
+                groupIndex === 1 || groupIndex === 0);
+            addDeletePageButton(card, sectionIndex, item.slide, item.verticalIndex);
+            container.appendChild(card);
         });
     }
 
@@ -1509,10 +1628,10 @@
             card.dataset.section = sectionIndex;
             var deleteButton = slide.type === 'google-slides' ||
                 slide.type === 'google-slides-pdf' ||
-                isBibleSlide(slide) ?
+                isAddedColumn(slide) ?
                 '<button class="delete-bible-button" type="button" data-section="' +
                     sectionIndex + '" data-delete-' +
-                    (isBibleSlide(slide) ? 'bible' : 'slides') + '="' + sectionIndex +
+                    (isAddedColumn(slide) ? 'bible' : 'slides') + '="' + sectionIndex +
                     '" aria-label="Delete ' + (isBibleSlide(slide) ? 'Bible' : 'slide') +
                     ' column" title="Delete ' + (isBibleSlide(slide) ? 'Bible' : 'slide') +
                     ' column">' +
@@ -1532,13 +1651,19 @@
         });
         document.getElementById('slides_count').textContent =
             count + (count === 1 ? ' section' : ' sections');
+        updateNavigation();
+    }
+
+    // Bible passages and slide sets made here, as opposed to planned items
+    function isAddedColumn(slide) {
+        return isBibleSlide(slide) || (slide.type === 'info' && slide.manual === true);
     }
 
     function deleteBibleColumn(sectionIndex) {
-        if (!slides[sectionIndex] || !isBibleSlide(slides[sectionIndex])) {
+        if (!slides[sectionIndex] || !isAddedColumn(slides[sectionIndex])) {
             return;
         }
-        if (!window.confirm('Delete this Bible column from the presentation copy?')) {
+        if (!window.confirm('Delete this added set from the presentation copy?')) {
             return;
         }
         if (slides.length === 1) {
@@ -1594,205 +1719,6 @@
         });
     }
 
-    function fullSongText(slide, key) {
-        return (slide.content || []).map(function(item) {
-            var name = item.name ? '[' + item.name + ']\n' : '';
-            return name + plainText(item[key] || '');
-        }).join('\n\n');
-    }
-
-    function highlightLyrics(text) {
-        var structureClasses = {
-            verse: 'hl-verse',
-            chorus: 'hl-chorus',
-            bridge: 'hl-bridge',
-            'pre-chorus': 'hl-prechorus',
-            prechorus: 'hl-prechorus',
-            'post-chorus': 'hl-postchorus',
-            postchorus: 'hl-postchorus'
-        };
-        var escaped = escapeHtml(text);
-        escaped = escaped.replace(/\[([^\]]+)\]/gi, function(match, tag) {
-            var baseTag = tag.toLowerCase().trim().replace(/\s*\d+$/, '');
-            var className = structureClasses[baseTag] || 'hl-verse';
-            return '<span class="' + className + '">[' + tag + ']</span>';
-        });
-        escaped = escaped.replace(/^-(?=\n|$)/gm,
-            '<span class="hl-break">-</span><span class="hl-break-hint"> (split slide)</span>');
-        if (escaped.endsWith('\n')) {
-            escaped += ' ';
-        }
-        return escaped;
-    }
-
-    function updateLyricsHighlight(textarea) {
-        var highlighter = textarea.parentElement.querySelector('pre');
-        if (highlighter) {
-            highlighter.innerHTML = highlightLyrics(textarea.value);
-        }
-    }
-
-    function resizeLyricsEditor(textarea) {
-        textarea.style.height = 'auto';
-        textarea.style.height = textarea.scrollHeight + 'px';
-        updateLyricsHighlight(textarea);
-    }
-
-    function parseFullSong(text, originalItems, key) {
-        var lines = text.replace(/\r/g, '').split('\n');
-        var blocks = [];
-        var currentName = null;
-        var currentLines = [];
-        var sawMarker = false;
-
-        function flush() {
-            if (currentName !== null || currentLines.length) {
-                blocks.push({
-                    name: currentName,
-                    text: currentLines.join('\n').trim()
-                });
-            }
-            currentName = null;
-            currentLines = [];
-        }
-
-        lines.forEach(function(line) {
-            var marker = line.match(/^\s*\[([^\]]+)\]\s*$/);
-            if (marker) {
-                sawMarker = true;
-                flush();
-                currentName = marker[1];
-            } else {
-                currentLines.push(line);
-            }
-        });
-        flush();
-
-        if (!sawMarker) {
-            blocks = text.replace(/\r/g, '').split(/\n\s*\n/)
-                .map(function(block) { return { name: null, text: block.trim() }; })
-                .filter(function(block) { return block.text; });
-        }
-
-        return blocks.map(function(block, index) {
-            var original = originalItems[index];
-            return {
-                name: block.name || (original && original.name) || 'lyrics-' + (index + 1),
-                text: block.text
-            };
-        });
-    }
-
-    function openLyricsEditor(sectionIndex) {
-        var slide = slides[sectionIndex];
-        editorState = { sectionIndex: sectionIndex };
-        var fields = document.getElementById('lyrics_fields');
-        fields.replaceChildren();
-
-        var languages = Array.isArray(slide.lang) ? slide.lang : (slide.lang ? [slide.lang] : []);
-        var firstItem = slide.content && slide.content[0] ? slide.content[0] : {};
-        var keys = slide.content && slide.content[0] && slide.content[0].manual ?
-            ['origin_text', 'region_text'] :
-            languages.concat(Object.keys(firstItem).filter(function(key) {
-                return key !== 'name' && key !== 'manual' && !languages.includes(key);
-            }));
-
-        keys.forEach(function(key) {
-            var label = document.createElement('label');
-            label.className = key === 'origin_text' || key.indexOf('zh') === 0 ?
-                'language-origin' :
-                key === 'region_text' || key.indexOf('en') === 0 ?
-                    'language-region' : 'language-' + key;
-            label.textContent = key === 'origin_text' ? 'Chinese / primary' :
-                key === 'region_text' ? 'English / secondary' : key;
-            var textarea = document.createElement('textarea');
-            textarea.dataset.key = key;
-            textarea.value = fullSongText(slide, key);
-            textarea.spellcheck = false;
-            var editor = document.createElement('div');
-            editor.className = 'language-editor';
-            var highlight = document.createElement('pre');
-            highlight.setAttribute('aria-hidden', 'true');
-            editor.appendChild(highlight);
-            editor.appendChild(textarea);
-            label.appendChild(editor);
-            fields.appendChild(label);
-        });
-        document.getElementById('lyrics_editor').hidden = false;
-        var backdrop = document.getElementById('lyrics_editor');
-        var editor = backdrop.querySelector('.editor');
-        backdrop.scrollTop = 0;
-        editor.scrollTop = 0;
-        document.getElementById('lyrics_fragment').value =
-            String(Number(slide.style && slide.style.fragment) || 0);
-        fields.querySelectorAll('textarea').forEach(function(textarea) {
-            textarea.addEventListener('input', function() {
-                resizeLyricsEditor(textarea);
-            });
-            resizeLyricsEditor(textarea);
-        });
-        var firstTextarea = fields.querySelector('textarea');
-        if (firstTextarea) {
-            firstTextarea.focus({ preventScroll: true });
-        }
-        window.requestAnimationFrame(function() {
-            backdrop.scrollTop = 0;
-            editor.scrollTop = 0;
-        });
-    }
-
-    function saveLyrics() {
-        if (!editorState) {
-            return;
-        }
-        var slide = slides[editorState.sectionIndex];
-        var originalItems = slide.content || [];
-        var isManual = Boolean(originalItems[0] && originalItems[0].manual);
-        var nextItems = null;
-        slide.style.fragment = Number(document.getElementById('lyrics_fragment').value) || 0;
-        document.querySelectorAll('#lyrics_fields textarea').forEach(function(textarea) {
-            var key = textarea.dataset.key;
-            var blocks = parseFullSong(textarea.value, originalItems, key);
-            if (!nextItems) {
-                nextItems = blocks.map(function(block) {
-                    var oldItem = originalItems.find(function(item) {
-                        return item.name === block.name;
-                    }) || {};
-                    var item = Object.assign({}, oldItem, { name: block.name });
-                    if (isManual) {
-                        item.manual = true;
-                    }
-                    item[key] = isManual ? block.text.replace(/\n/g, '<br/>') : block.text;
-                    return item;
-                });
-            } else {
-                blocks.forEach(function(block) {
-                    var item = nextItems.find(function(next) {
-                        return next.name === block.name;
-                    });
-                    if (!item) {
-                        item = { name: block.name };
-                        if (isManual) {
-                            item.manual = true;
-                        }
-                        nextItems.push(item);
-                    }
-                    item[key] = isManual ? block.text.replace(/\n/g, '<br/>') : block.text;
-                });
-            }
-        });
-        slide.content = nextItems || [];
-        document.getElementById('lyrics_editor').hidden = true;
-        editorState = null;
-        update_json(false, {
-            success: function() {
-                load_slides();
-                Reveal.sync();
-                Reveal.slide(pos, order);
-            }
-        });
-    }
-
     function searchBible() {
         var query = document.getElementById('bible_query').value.trim();
         var status = document.getElementById('bible_status');
@@ -1807,9 +1733,9 @@
         preview.textContent = '';
         lookup_bilingual_passage(query).then(function(passage) {
             biblePending = { passage: passage, pages: buildBiblePages(passage) };
-            status.textContent = passage.title.zh + ' · ' + passage.title.en;
-            preview.textContent = biblePending.pages.length + ' page' +
-                (biblePending.pages.length === 1 ? '' : 's') + ' ready';
+            status.textContent = passage.title.zh + ' · ' + passage.title.en + ' · ' +
+                biblePending.pages.length + ' page' + (biblePending.pages.length === 1 ? '' : 's');
+            renderBiblePreview(biblePending.pages);
             document.getElementById('bible_add').hidden = false;
         }).catch(function(error) {
             biblePending = null;
@@ -1842,13 +1768,13 @@
             });
             return {
                 name: passage.chapter + ':' + format_verse_ranges(verseNumbers),
-                origin_text: group.verses.filter(function(verse) {
+                zh: group.verses.filter(function(verse) {
                     return verse.zh;
                 }).map(function(verse) {
                     return '<sup>' + verse.number + '</sup> ' +
                         $('<div>').text(verse.zh).html().replace(/\r?\n/g, '<br/>');
                 }).join('<br/>'),
-                region_text: group.verses.filter(function(verse) {
+                en: group.verses.filter(function(verse) {
                     return verse.en;
                 }).map(function(verse) {
                     return '<sup>' + verse.number + '</sup> ' +
@@ -1859,6 +1785,181 @@
         });
     }
 
+    // A column made here rather than loaded from the song library
+    function newColumn(fields) {
+        return Object.assign({
+            id: -1,
+            manual: true,
+            style: { align: '', background: '', brightness: 1, opacity: 1, fragment: 0, color: '' },
+            author: '',
+            lyricist: '',
+            ccli: '',
+            book: '',
+            copyright: '',
+            key: ''
+        }, fields);
+    }
+
+    function composedPage() {
+        function toHtml(id) {
+            var value = document.getElementById(id).value.trim();
+            return $('<div>').text(value).html().replace(/\r?\n/g, '<br/>');
+        }
+        return {
+            name: document.getElementById('compose_title').value.trim(),
+            origin_text: toHtml('compose_origin'),
+            region_text: toHtml('compose_region'),
+            manual: true
+        };
+    }
+
+    function renderComposePreview() {
+        var section = document.createElement('section');
+        section.appendChild(create_page_view('info', composedPage()));
+        var preview = document.getElementById('compose_preview');
+        preview.innerHTML = miniSlideHtml(section);
+        thumbnailObserver.observe(preview.firstElementChild);
+    }
+
+    // "set" adds a column at the end; "page" adds one slide where the person chooses
+    var composeMode = 'set';
+    var composeAfter = null;
+
+    function showPlacing(placing) {
+        document.getElementById('compose_form').hidden = placing;
+        document.getElementById('compose_place').hidden = !placing;
+        document.getElementById('compose_back').hidden = !placing;
+        var button = document.getElementById('compose_add');
+        button.textContent = composeMode === 'page' && !placing ? 'Next' : 'Add';
+        button.disabled = placing && !composeAfter;
+    }
+
+    // Live Google Slides, media and multi-page legacy text cannot hold extra rows
+    function canTakePage(sectionIndex) {
+        var slide = slides[sectionIndex];
+        return ['google-slides', 'google-slides-pdf', 'media'].indexOf(slide.type) === -1 &&
+            (Array.isArray(slide.content) || getRenderedVerticals(sectionIndex).length === 1);
+    }
+
+    // One thumbnail per content item: its last page, which the new slide follows
+    function renderPlaces() {
+        composeAfter = null;
+        var targets = document.getElementById('compose_targets');
+        targets.replaceChildren();
+        slides.forEach(function(slide, sectionIndex) {
+            var last = new Map();
+            getRenderedVerticals(sectionIndex).forEach(function(item) {
+                last.set(Number(item.slide.getAttribute('order') || 0), item);
+            });
+            var heading = document.createElement('h3');
+            heading.textContent = sectionTitle(sectionIndex) +
+                (canTakePage(sectionIndex) ? '' : ' (adds a new set after it)');
+            var grid = document.createElement('div');
+            grid.className = 'compose-targets';
+            last.forEach(function(item, contentIndex) {
+                var name = item.slide.querySelector('[name]');
+                var card = makeThumbnailCard(sectionIndex, item.verticalIndex,
+                    name ? name.getAttribute('name') : slide.type, item.slide, false);
+                // Without these the card selects instead of going live
+                delete card.dataset.section;
+                delete card.dataset.vertical;
+                card.addEventListener('click', function() {
+                    composeAfter = {
+                        section: sectionIndex,
+                        content: contentIndex,
+                        vertical: item.verticalIndex
+                    };
+                    targets.querySelectorAll('.thumbnail-card').forEach(function(other) {
+                        other.classList.toggle('is-selected', other === card);
+                    });
+                    document.getElementById('compose_add').disabled = false;
+                });
+                card.addEventListener('keydown', function(event) {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        card.click();
+                    }
+                });
+                grid.appendChild(card);
+            });
+            targets.append(heading, grid);
+        });
+    }
+
+    function insertPage(page, after) {
+        var slide = slides[after.section];
+        if (!canTakePage(after.section)) {
+            slides.splice(after.section + 1, 0, newColumn({
+                title: page.name,
+                notes: 'Custom bilingual slide',
+                type: 'info',
+                content: [page]
+            }));
+            if (after.section < pos) {
+                pos++;
+            }
+            return;
+        }
+        if (!Array.isArray(slide.content)) {
+            var text = slide.content || {};
+            slide.content = [{
+                name: 'Information',
+                origin_text: text.origin_text || '',
+                region_text: text.region_text || ''
+            }];
+        }
+        slide.content.splice(after.content + 1, 0, page);
+        // Stay on the same live slide
+        if (after.section === pos && order > after.vertical) {
+            order++;
+        }
+    }
+
+    function openComposeDialog(mode) {
+        composeMode = mode;
+        document.getElementById('compose_heading').textContent =
+            mode === 'page' ? 'Add New Slide' : 'Add New Slide Set';
+        document.querySelectorAll('#compose_dialog input, #compose_dialog textarea')
+            .forEach(function(field) { field.value = ''; });
+        document.getElementById('compose_dialog').hidden = false;
+        showPlacing(false);
+        renderComposePreview();
+        document.getElementById('compose_title').focus();
+    }
+
+    function addComposedSlide() {
+        var page = composedPage();
+        if (!page.name || !(page.origin_text || page.region_text)) {
+            window.alert('Enter a title and Chinese, English, or both.');
+            return;
+        }
+        if (composeMode === 'page' && !composeAfter) {
+            showPlacing(true);
+            renderPlaces();
+            showPlacing(true);
+            return;
+        }
+        if (composeMode === 'page') {
+            insertPage(page, composeAfter);
+            composeAfter = null;
+        } else {
+            slides.push(newColumn({
+                title: page.name,
+                notes: 'Custom bilingual slide',
+                type: 'info',
+                content: [page]
+            }));
+        }
+        document.getElementById('compose_dialog').hidden = true;
+        update_json(false, { success: redrawSlides });
+    }
+
+    function redrawSlides() {
+        load_slides();
+        Reveal.sync();
+        Reveal.slide(pos, order);
+    }
+
     function addBibleSlide() {
         if (!biblePending) {
             return;
@@ -1866,28 +1967,13 @@
         var targetIndex = slides.length;
         var title = biblePending.passage.title.zh + ' · ' +
             biblePending.passage.title.en;
-        slides.splice(targetIndex, 0, {
-            id: -1,
-            manual: true,
+        slides.splice(targetIndex, 0, newColumn({
             title: title,
             notes: 'Bible',
-            style: {
-                align: '',
-                background: '',
-                brightness: 1,
-                opacity: 1,
-                fragment: 0,
-                color: ''
-            },
-            author: '',
-            lyricist: '',
-            ccli: '',
-            book: '',
-            copyright: '',
-            key: '',
             type: 'bible',
+            lang: ['zh', 'en'],
             content: biblePending.pages
-        });
+        }));
         biblePending = null;
         document.getElementById('bible_add').hidden = true;
         document.getElementById('bible_preview').textContent = '';
@@ -2023,6 +2109,9 @@
         apply_slide_background_brightness(sectionIndex, backgroundDialogState.brightness);
         document.getElementById('background_dialog').hidden = true;
         backgroundDialogState = null;
+        renderLyrics();
+        renderSlides();
+        renderBible();
         update_json();
     }
 
@@ -2112,6 +2201,10 @@
         else if (target.matches('[data-delete-slides]')) {
             deleteSlidesColumn(sectionIndex);
         }
+        else if (target.matches('[data-delete-page]')) {
+            deletePage(sectionIndex, Number(target.dataset.deletePage),
+                Number(target.dataset.vertical));
+        }
         else if (target.matches('[data-delete-bible]')) {
             deleteBibleColumn(sectionIndex);
         }
@@ -2119,7 +2212,13 @@
             openBackgroundDialog(sectionIndex);
         }
         else if (target.matches('[data-edit-song]')) {
-            openLyricsEditor(sectionIndex);
+            LyricsEditor.open(sectionIndex, {
+                onSaved: function() {
+                    load_slides();
+                    Reveal.sync();
+                    Reveal.slide(pos, order);
+                }
+            });
         }
         else if (target.matches('.section-jump')) {
             jumpTo(sectionIndex, 0);
@@ -2131,17 +2230,13 @@
 
     document.addEventListener('keydown', function(event) {
         var target = event.target.closest('.thumbnail-card');
-        if (target && (event.key === 'Enter' || event.key === ' ')) {
+        if (target && !event.target.closest('button') &&
+                (event.key === 'Enter' || event.key === ' ')) {
             event.preventDefault();
             jumpTo(Number(target.dataset.section), Number(target.dataset.vertical));
         }
     });
 
-    document.getElementById('lyrics_save').addEventListener('click', saveLyrics);
-    document.getElementById('lyrics_cancel').addEventListener('click', function() {
-        document.getElementById('lyrics_editor').hidden = true;
-        editorState = null;
-    });
     document.getElementById('bible_search').addEventListener('click', searchBible);
     document.getElementById('bible_add').addEventListener('click', addBibleSlide);
     document.getElementById('bible_query').addEventListener('keydown', function(event) {
@@ -2168,10 +2263,39 @@
     });
 
     document.getElementById('background_apply').addEventListener('click', applyBackgroundDialog);
-    document.getElementById('background_cancel').addEventListener('click', function() {
+    function guardDialog(id, close, isDirty) {
+        var root = document.getElementById(id);
+        return DialogClose.attach(root, {
+            panel: root.querySelector('.editor'),
+            close: close || function() { root.hidden = true; },
+            isDirty: isDirty
+        });
+    }
+
+    var composeGuard = guardDialog('compose_dialog', null, function() {
+        return Array.from(document.querySelectorAll('#compose_dialog input, #compose_dialog textarea'))
+            .some(function(field) { return field.value.trim(); });
+    });
+    document.getElementById('compose_cancel').addEventListener('click', composeGuard.request);
+    document.getElementById('compose_add').addEventListener('click', addComposedSlide);
+    document.getElementById('compose_back').addEventListener('click', function() {
+        composeAfter = null;
+        showPlacing(false);
+    });
+    document.getElementById('compose_dialog').addEventListener('input', renderComposePreview);
+
+    // Choosing what to add and reordering take effect at once
+    guardDialog('add_dialog');
+    guardDialog('reorder_dialog');
+    var backgroundGuard = guardDialog('background_dialog', function() {
         document.getElementById('background_dialog').hidden = true;
         backgroundDialogState = null;
+    }, function() {
+        var slide = slides[backgroundDialogState.sectionIndex];
+        return backgroundDialogState.background !== (slide.style.background || '') ||
+            backgroundDialogState.brightness !== get_slide_background_brightness(slide);
     });
+    document.getElementById('background_cancel').addEventListener('click', backgroundGuard.request);
 
     document.querySelectorAll('[data-add]').forEach(function(button) {
         button.addEventListener('click', function() {
@@ -2179,6 +2303,8 @@
             document.getElementById('add_dialog').hidden = true;
             if (action === 'song') {
                 window.location.href = '/worship/' + encodeURIComponent(w_id) + '/edit';
+            } else if (action === 'column' || action === 'page') {
+                openComposeDialog(action === 'page' ? 'page' : 'set');
             } else if (action === 'bible') {
                 setTab('bible');
                 document.getElementById('bible_query').focus();
@@ -2203,8 +2329,10 @@
         if (!button || button.disabled) {
             return;
         }
-        moveSection(Number(button.dataset.index), button.dataset.reorder);
+        var index = Number(button.dataset.index);
+        moveSection(index, button.dataset.reorder === 'up' ? index - 1 : index + 1);
     });
+    LyricsEditor.dragToReorder(document.getElementById('reorder_list'), moveSection);
 
     document.addEventListener('presentation:slides-loaded', function() {
         renderLyrics();

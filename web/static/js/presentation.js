@@ -237,6 +237,9 @@ function show_data(pos) {
             }));
         }
         $('#fragment').val(data.style.fragment);
+        // Songs are formatted with "-" lines in the lyrics editor instead
+        $('.fragment-field').toggle(data.type !== 'song');
+        $('#open_lyrics_editor').toggle(data.type === 'song');
     }
     else {
         b_left = [data.book, data.copyright, data.ccli];
@@ -320,13 +323,26 @@ function create_view(type, origin, region, name) {
     return grid;
 }
 
-function create_song_view(languages, name) {
+// Bible pages name their languages (zh, en) as songs do; other pages use origin/region
+function create_page_view(type, content) {
+    if (content.origin_text !== undefined || content.region_text !== undefined ||
+            typeof content.zh !== 'string') {
+        return create_view(type, content.origin_text || '', content.region_text || '',
+            content.name || 'info');
+    }
+    return create_song_view([
+        { code: 'zh', html: content.zh },
+        { code: 'en', html: content.en || '' }
+    ], content.name, type);
+}
+
+function create_song_view(languages, name, type = 'song') {
     let grid = document.createElement('div');
     grid.setAttribute('name', name);
     const languageClasses = ['origin', 'region', 'language-third'];
     languages.forEach(function(language, index) {
         let lyrics = document.createElement('div');
-        lyrics.setAttribute('class', 'song ' + languageClasses[index % languageClasses.length]);
+        lyrics.setAttribute('class', type + ' ' + languageClasses[index % languageClasses.length]);
         lyrics.setAttribute('data-language', language.code);
         if (mode == 'admin') {
             lyrics.setAttribute('contentEditable', 'true');
@@ -485,12 +501,7 @@ function load_slides(lang) {
             if (Array.isArray(data.content)) {
                 data.content.forEach(function(content, contentIndex) {
                     let sub_section = document.createElement('section');
-                    sub_section.append(create_view(
-                        data.type,
-                        content.origin_text || '',
-                        content.region_text || '',
-                        content.name || 'info'
-                    ));
+                    sub_section.append(create_page_view(data.type, content));
                     sub_section.setAttribute('order', contentIndex);
                     section.append(sub_section);
                 });
@@ -562,7 +573,7 @@ function load_slides(lang) {
                 if (data.content[j].manual === true) {
                     let sub_section = document.createElement('section');
                     sub_section.classList.add('top-align');
-                    sub_section.append(create_view(data.type, data.content[j].origin_text || '', data.content[j].region_text || '', s_name));
+                    sub_section.append(create_page_view(data.type, data.content[j]));
                     sub_section.setAttribute('order', j);
                     section.append(sub_section);
                 }

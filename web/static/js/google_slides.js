@@ -11,6 +11,7 @@
     let revealEventsBound = false;
     let importDialog = null;
     let importFrame = null;
+    let importGuard = null;
     const deckStates = new Map();
     const syncQueues = new Map();
     const previewUrls = new Map();
@@ -729,6 +730,41 @@
         return keys;
     }
 
+    // Closing loses a typed link, or an import that is still running
+    function importIsUnsaved() {
+        const page = importFrame.contentDocument;
+        const input = page && page.getElementById('google-slides-url');
+        return Boolean(input && (input.value.trim() || page.body.dataset.busy === 'true'));
+    }
+
+    function guardImportDialog(closeButton) {
+        const close = function() { importDialog.close(); };
+        // Other pages using this file may not load dialog_close.js
+        if (!window.DialogClose) {
+            closeButton.addEventListener('click', close);
+            return;
+        }
+        importGuard = window.DialogClose.attach(importDialog, {
+            panel: importDialog,
+            button: closeButton,
+            close: close,
+            isDirty: importIsUnsaved
+        });
+        // Key presses inside the frame never reach this page
+        importFrame.addEventListener('load', function() {
+            const page = importFrame.contentDocument;
+            if (!page) {
+                return;
+            }
+            page.addEventListener('keydown', function(event) {
+                if (event.key === 'Escape') {
+                    event.preventDefault();
+                    importGuard.request();
+                }
+            });
+        });
+    }
+
     function beginImport(options) {
         options = options || {};
         pendingInsertIndex = options.appendAtEnd ? slides.length : Math.max(0, pos + 1);
@@ -745,14 +781,15 @@
             importFrame.title = 'Import slides';
             importFrame.src = '/API/google-slides/import';
             importDialog.append(closeButton, importFrame);
-            closeButton.addEventListener('click', function() {
-                importDialog.close();
-            });
             importDialog.addEventListener('close', function() {
+                if (importGuard) {
+                    importGuard.reset();
+                }
                 pendingInsertIndex = null;
                 pendingPreserveLivePosition = false;
             });
             document.body.append(importDialog);
+            guardImportDialog(closeButton);
         }
         importFrame.src = '/API/google-slides/import';
         importDialog.showModal();
@@ -765,7 +802,11 @@
             return;
         }
         if (event.data.type === 'google-slides-import-close') {
-            importDialog.close();
+            if (importGuard) {
+                importGuard.request();
+            } else {
+                importDialog.close();
+            }
             return;
         }
         if (event.data.type !== 'google-slides-import-complete' ||

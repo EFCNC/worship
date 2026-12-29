@@ -5,6 +5,9 @@
 {% block extra_css %}
     <script src="/static/vendor/socket.io/socket.io.js"></script>
     <script src="/static/js/presentation.js"></script>
+    <script src="/static/js/dialog_close.js"></script>
+    <script src="/static/vendor/sortablejs/Sortable.min.js"></script>
+    <script src="/static/js/lyrics_editor.js"></script>
     <script src="/static/js/config.js"></script>
     <script src="/static/js/bible.js"></script>
     <script src="/static/js/slides_admin_matrix.js"></script>
@@ -287,6 +290,15 @@ body.presentation-background-only #admin_broadcast_banner { top: 52px; }
     padding: 4px 0;
     color: #fff;
     font-size: 14px;
+}
+
+#open_lyrics_editor {
+    padding: 6px 16px;
+    border: 1px solid #59616c;
+    border-radius: 5px;
+    background: #262b32;
+    color: #fff;
+    cursor: pointer;
 }
 
 #msgbox { display: none; }
@@ -796,6 +808,14 @@ body.presentation-background-only #admin_broadcast_banner { top: 52px; }
     cursor: pointer;
 }
 
+/* global.css adds button hover effects that don't belong in this pop-up */
+.slide-composer-card button,
+.slide-composer-card button:hover,
+.slide-composer-card button:active {
+    transform: none;
+    transition: none;
+}
+
 .slide-composer-actions #slide_composer_cancel {
     border-color: var(--admin-border);
     background: #28202f;
@@ -923,7 +943,7 @@ body.presentation-background-only #admin_broadcast_banner { top: 52px; }
                     </div>
                 </div>
                 <b>Title</b><div id="slide_title" class="admin title" title="Slide Title" contenteditable="true"></div><br/><b>Notes</b><div id="slide_notes" class="admin notes" title="Slide Notes" contenteditable="true"></div>
-                <div class="fragment-control-row"><span title="Set the number of lines per slide. 0=use split-slide markers; no markers=all lines">Fragment:</span><select id="fragment"></select></div>
+                <div class="fragment-control-row"><span title="Set the number of lines per slide. 0=use split-slide markers; no markers=all lines" class="fragment-field">Fragment:</span><select id="fragment" class="fragment-field"></select><button type="button" id="open_lyrics_editor" style="display:none">Editor</button></div>
             </div>
         </section>
         <section class="sidebar-panel" id="sequence-panel" role="tabpanel" aria-labelledby="sequence-tab" hidden>
@@ -964,8 +984,8 @@ body.presentation-background-only #admin_broadcast_banner { top: 52px; }
                 </label>
             </div>
             <div class="slide-composer-actions">
-                <button type="button" id="slide_composer_apply">Apply</button>
                 <button type="button" id="slide_composer_cancel">Cancel</button>
+                <button type="button" id="slide_composer_apply">Add</button>
             </div>
         </div>
     </div>
@@ -1345,8 +1365,14 @@ $(document).on('change', '[contenteditable]', function() {
 // An .origin / .region text block. Its siblings with the same `order` attribute
 // are joined with <br/> and stored under content[order].
 function save_slide_text_field($field) {
-    var key = $field.hasClass('origin') ? 'origin_text' :
-              $field.hasClass('region') ? 'region_text' : null;
+    var language = $field.attr('data-language');
+    var page = slides[pos].content[$field.parent().parent().attr('order')];
+    if (language && slides[pos].type === 'song' && !(page && page.manual)) {
+        save_song_lyrics_field($field, language);
+        return;
+    }
+    var key = language || ($field.hasClass('origin') ? 'origin_text' :
+              $field.hasClass('region') ? 'region_text' : null);
     if (!key) {
         return;
     }
@@ -1369,6 +1395,75 @@ function save_slide_text_field($field) {
         slides[pos].content[key] = joined;
     }
 }
+
+// The text of an edited block, one line per visual line
+function editable_text(element) {
+    var text = '';
+    element.childNodes.forEach(function(node) {
+        if (node.nodeType === 3) {
+            text += node.nodeValue;
+        }
+        else if (node.nodeName === 'BR') {
+            text += '\n';
+        }
+        else {
+            var isBlock = /^(DIV|P|LI)$/.test(node.nodeName);
+            if (isBlock && text && !/\n$/.test(text)) {
+                text += '\n';
+            }
+            text += editable_text(node);
+            if (isBlock && node.nextSibling) {
+                text += '\n';
+            }
+        }
+    });
+    return text.replace(/\u00a0/g, ' ');
+}
+
+// A song page holds one language's lines for one slide: replace only those lines
+function save_song_lyrics_field($field, language) {
+    var $page = $field.parent().parent();
+    var $column = $page.parent();
+    var horizontal = $column.parent().is('.slides') ? $column.index() : pos;
+    var orderNum = $page.attr('order');
+    var slide = slides[horizontal];
+    var item = slide.content[orderNum];
+    var key = LyricsEditor.languageKey(item, language);
+    var fragment = Number(slide.style.fragment) || 0;
+    var pageIndex = $column.children('section[order="' + orderNum + '"]').index($page);
+    var before = LyricsEditor.pageTexts(item[key], fragment);
+    var text = editable_text($field[0]).split('\n').filter(function(line) {
+        return line.trim();
+    }).join('\n');
+    if ((before[pageIndex] || '') === text) {
+        return;
+    }
+
+    LyricsEditor.keepOriginal(slide);
+    item[key] = LyricsEditor.replacePage(item[key], fragment, pageIndex, text);
+
+    // A typed "-" or a changed line count can move the page breaks: redraw to match
+    var after = LyricsEditor.pageTexts(item[key], fragment);
+    if (after.length !== Math.max(before.length, pageIndex + 1) ||
+            (after[pageIndex] || '') !== text) {
+        setTimeout(redraw_admin_slides, 0);
+    }
+}
+
+function redraw_admin_slides() {
+    load_slides();
+    Reveal.sync();
+    apply_background_brightness();
+    Reveal.slide(pos, order);
+    change_slide();
+    update_admin_section_navigation();
+    update_admin_sequence_preview();
+    update_matrix_selection();
+}
+
+$(document).on('click', '#open_lyrics_editor', function() {
+    LyricsEditor.open(pos, { onSaved: redraw_admin_slides });
+});
 
 $(document).on('change', '#fragment', function() {
     slides[pos].style.fragment = $(this).val();
@@ -1971,17 +2066,17 @@ $(document).on('click', '#admin_mode_switch button', function() {
 
 $(document).on('input', '#slide_composer_origin, #slide_composer_region', update_slide_composer_preview);
 $('#slide_composer_apply').on('click', apply_slide_composer);
-$('#slide_composer_cancel').on('click', function() {
-    close_slide_composer(true);
-});
-
-$(document).on('keydown', function(event) {
-    if (event.key === 'Escape' && $('#slide_composer').hasClass('is-open')) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
+var composer_guard = DialogClose.attach(document.getElementById('slide_composer'), {
+    panel: document.querySelector('.slide-composer-card'),
+    close: function() {
         close_slide_composer(true);
+    },
+    isDirty: function() {
+        return $('#slide_composer_name, #slide_composer_origin, #slide_composer_region')
+            .is(function() { return this.value.trim() !== ''; });
     }
 });
+$('#slide_composer_cancel').on('click', composer_guard.request);
 
 /* ---- 11. Reveal events & init ------------------------------------------- */
 
@@ -2093,9 +2188,9 @@ function build_bible_pages(passage) {
             verses: group.verses,
             content: {
                 name: passage.chapter + ':' + format_verse_ranges(group.verses.map(function(v) { return v.number; })),
-                origin_text: group.verses.filter(function(v) { return v.zh; })
+                zh: group.verses.filter(function(v) { return v.zh; })
                     .map(function(v) { return bible_verse_html(v, 'zh'); }).join('<br/>'),
-                region_text: group.verses.filter(function(v) { return v.en; })
+                en: group.verses.filter(function(v) { return v.en; })
                     .map(function(v) { return bible_verse_html(v, 'en'); }).join('<br/>'),
                 manual: true
             }
@@ -2180,6 +2275,7 @@ function add_bible_slide(targetMode) {
     }
     else {
         var newSlide = create_custom_slide(composer_text_to_html(pending.title), pages, targetSlide, 'Bible');
+        newSlide.lang = ['zh', 'en'];
         targetIndex = pos + 1;
         slides.splice(targetIndex, 0, newSlide);
         targetSlide = newSlide;

@@ -13,12 +13,23 @@
         }
         * { box-sizing: border-box; }
         html.google-picker-open { overflow: hidden; }
-        body { margin: 0; padding: 28px 20px; }
+        body { margin: 0; padding: 0 20px 28px; }
+        header {
+            position: sticky;
+            z-index: 2;
+            top: 0;
+            margin: 0 -20px;
+            padding: 14px 20px 12px;
+            border-bottom: 1px solid #343740;
+            background: #101114;
+        }
+        header > div { width: min(100%, 640px); margin: 0 auto; padding-right: 40px; }
         main { width: min(100%, 640px); margin: 0 auto; }
         h1, h2, p { margin-top: 0; }
-        h1 { margin-bottom: 6px; font-size: 1.5rem; }
+        h1 { margin-bottom: 2px; font-size: 1.5rem; }
         h2 { margin-bottom: 12px; font-size: 1.05rem; }
         .intro, .hint { color: #b8bbc4; }
+        .intro { margin-bottom: 0; }
         .card {
             margin-top: 18px;
             padding: 18px;
@@ -126,10 +137,13 @@
     </style>
 </head>
 <body>
+<header>
+    <div>
+        <h1>Import into Worship</h1>
+        <p class="intro">Choose a Google Slides link or select a presentation from Drive.</p>
+    </div>
+</header>
 <main>
-    <h1>Import into Worship</h1>
-    <p class="intro">Choose a Google Slides link or select a presentation from Drive.</p>
-
     <section class="card" aria-labelledby="style-heading">
         <label id="style-heading" for="google-slides-import-mode">Import style</label>
         <select id="google-slides-import-mode">

@@ -29,18 +29,14 @@
 .google-slides-import-close {
     position: absolute;
     z-index: 1;
-    top: 28px;
+    top: 14px;
     right: 20px;
     width: 36px;
     height: 36px;
-    box-sizing: border-box;
-    display: grid;
-    place-items: center;
     padding: 0;
-    border: 1px solid #555964;
-    border-radius: 50%;
-    background: #191b20;
-    color: #fff;
+    border: 0;
+    background: transparent;
+    color: #9aa1ab;
     transition: none;
     cursor: pointer;
 }
@@ -67,6 +63,6 @@
 .google-slides-import-close:hover,
 .google-slides-import-close:active {
     transform: none;
-    background: #191b20;
+    background: transparent;
     color: #fff;
 }
