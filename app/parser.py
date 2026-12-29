@@ -91,7 +91,7 @@ def parse_lyrics_for_slides(content, langs, sequence):
         if not token:
             continue
         name, index, number = _parse_sequence_token(token)
-        temp = {'name': '{}{}'.format(name, number)}
+        temp = {"name": '{}{}'.format(name, ' ' + number if number else '')}
         target = name.lower().replace('-', '', 1)
 
         for lang in langs:
@@ -122,12 +122,17 @@ def parse_lyrics(content, sequence):
 
         for section in lang_block.get('lyrics', []):
             lines = [re.sub(r'(^\n)|(\n$)', '', x) for x in section.get('lyrics', [])]
+            visible_lines = [
+                re.sub(r'(?m)^[ \t]*-[ \t]*(?:\n|$)', '', x)
+                for x in lines
+            ]
+            visible_lines = [x for x in visible_lines if x.strip()]
             
             processed_sections.append({
                 "name": section.get("name", ""),
                 "lyrics": lines,
-                "lyrics_text": [re.sub(r'(\[[^]]+\])', '', x) for x in lines],
-                "lyrics_chord": parse_chord(lines)
+                "lyrics_text": [re.sub(r'(\[[^]]+\])', '', x) for x in visible_lines],
+                "lyrics_chord": parse_chord(visible_lines)
             })
             
         lyrics_.append({

@@ -2,5 +2,7 @@ web/static/presentation/
 /files
 /app/pptx_tools
 web/static/video
+web/static/google-slides/
 web/static/js/config.js
+web/local_settings.py
 db/worship.db

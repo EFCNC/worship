@@ -7,7 +7,6 @@
 <link href="/static/css/chord_lyrics.css" rel="stylesheet">
 <style>
   #song_lyrics_container {
-    font-size: 1.25em;
     line-height: 2.2;
     text-align: center;
   }
@@ -90,29 +89,24 @@
     let isBilingual = false;
 
     // --- FUNCTIONS ---
-    function transposeChord(chord, diff) {
+    function transposeChord(chord, diff, targetKey) {
         if (diff === 0) return chord;
-        
-        let keys = sharp.indexOf(chord.split('/')[0]) >= 0 ? sharp : flat;
-        
-        return chord.split('/').map(part => {
-            let root = part;
-            let suffix = "";
-            
-            if (part[1] === 'b' || part[1] === '#') {
-                root = part.substring(0, 2);
-                suffix = part.substring(2);
-            } else {
-                root = part[0];
-                suffix = part.substring(1);
-            }
 
-            let pos = keys.indexOf(root) + diff;
-            
-            if (pos >= keys.length) pos -= keys.length;
-            if (pos < 0) pos += keys.length;
-            
-            return keys[pos] + suffix;
+        // Spell the result to suit the key we're moving to
+        const keys = ['F', 'Bb', 'Eb', 'Ab', 'Db', 'Gb'].includes(targetKey) ? flat : sharp;
+
+        return chord.split('/').map(part => {
+            // Separate the root note (e.g. C#) from the suffix (e.g. m7)
+            const match = part.match(/^([A-G][#b]?)(.*)$/);
+            if (!match) return part;
+            const [, root, suffix] = match;
+
+            // Look the root up in both spellings
+            let pos = sharp.indexOf(root);
+            if (pos < 0) pos = flat.indexOf(root);
+            if (pos < 0) return part;
+
+            return keys[(pos + diff + 12) % 12] + suffix;
         }).join('/');
     }
 
@@ -188,7 +182,7 @@
 
             if (transpose !== 0) {
                 chordStr = chordStr.replace(/(data-chord=")([^"]+)/g, (match, prefix, chord) => {
-                    return prefix + transposeChord(chord, transpose);
+                    return prefix + transposeChord(chord, transpose, currentKey);
                 });
             }
 

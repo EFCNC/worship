@@ -8,11 +8,13 @@
     <script src="/static/js/slides_admin_matrix.js"></script>
     <link href="/static/css/presentation.css" rel="stylesheet">
     <link href="/static/css/slides_admin_matrix.css" rel="stylesheet">
+    <link href="/static/css/google_slides_import.css" rel="stylesheet">
     <link rel="stylesheet" href="/static/vendor/jquery/jquery-ui.css">
     <link rel="stylesheet" href="/static/vendor/reveal/reset.css">
 	<link rel="stylesheet" href="/static/vendor/reveal/reveal.css">
 	<link rel="stylesheet" href="/static/vendor/reveal/theme/black.css">
 	<script src="/static/vendor/reveal/reveal.js"></script>
+    <script src="/static/js/google_slides.js"></script>
 <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
 <style>
     #main-content.page-standard {
@@ -435,7 +437,7 @@
             <div id="slide_matrix_columns" class="slide-matrix-columns"></div>
         </div>
     </div>
-    <div id="bottom-left" style="display: flex; justify-content: center;align-items: center"><span title="Set the numbers of line in one slide. 0=all lines">Fragment:</span> <select id="fragment"></select>&nbsp;<i class="material-icons link" id="add_link" title="Add a link">&#xE250;</i></div>
+    <div id="bottom-left" style="display: flex; justify-content: center;align-items: center"><span title="Set the number of lines per slide. 0=use split-slide markers; no markers=all lines">Fragment:</span> <select id="fragment"></select>&nbsp;<i class="material-icons link" id="add_link" title="Add a link">&#xE250;</i></div>
     <div class="menu">
         <div id="admin_sidebar_content">
             <div id="control_panel">
@@ -445,6 +447,7 @@
             <i class="material-icons small" name="1" data-admin-mode-control="edit" title="Add New Slide (Column)">&#xE146;</i>
             <i class="material-icons small" name="subpage" data-admin-mode-control="edit" title="Add New Subpage (Row)">&#xE147;</i>
             <i class="material-icons small" name="2" data-admin-mode-control="edit" title="Add an Image or Video Slide">&#xE04A;</i>
+            <i class="material-icons small" name="9" data-admin-mode-control="edit" title="Import slides">&#xE24F;</i>
             <i class="material-icons small" name="3" data-admin-mode-control="edit" title="Delete current Slide">&#xE92B;</i>
             <i class="material-icons small" name="4" data-admin-mode-control="edit" title="Change Background">&#xE3F4;</i>
             <i class="material-icons small" name="5" data-admin-mode-control="edit" title="Slide Setting">&#xE8B8;</i>
@@ -683,9 +686,79 @@
             }
         }
 
+        function delete_google_slides_assets(slide) {
+            if (!slide || (slide.type !== 'google-slides' &&
+                    slide.type !== 'google-slides-pdf')) {
+                return;
+            }
+            var importId = slide.import_id ||
+                (slide.content && slide.content.import_id);
+            if (!importId && Array.isArray(slide.content)) {
+                slide.content.some(function(page) {
+                    var match = String(page && page.image_url || '').match(
+                        /\/static\/google-slides\/([a-f0-9]{32})\//
+                    );
+                    if (match) {
+                        importId = match[1];
+                        return true;
+                    }
+                    return false;
+                });
+            }
+            if (!importId || !/^[a-f0-9]{32}$/.test(importId)) {
+                return;
+            }
+            if (typeof GoogleSlides !== 'undefined' &&
+                    typeof GoogleSlides.deleteImportAssets === 'function') {
+                GoogleSlides.deleteImportAssets(slide);
+            }
+            else {
+                fetch('/API/google-slides/import/' + importId, {
+                    method: 'DELETE'
+                });
+            }
+        }
+
+        function delete_slide_column(horizontalIndex) {
+            var slide = slides[horizontalIndex];
+            if (!AdminSlideMatrix.isDeletableColumn(slide)) {
+                return;
+            }
+            var columnType = slide.type === 'google-slides' ||
+                slide.type === 'google-slides-pdf' ? 'Google Slides' : 'Bible';
+            if (!confirm('This will delete the entire ' + columnType + ' column "' +
+                    (slide.title || 'Untitled slide') + '", are you sure?')) {
+                return;
+            }
+            if (slides.length === 1) {
+                alert('A presentation must contain at least one slide.');
+                return;
+            }
+            var selectedSlide = slides[pos];
+            var deletingCurrent = horizontalIndex === pos;
+            slides.splice(horizontalIndex, 1);
+            pos = deletingCurrent ?
+                Math.max(0, horizontalIndex - 1) :
+                slides.indexOf(selectedSlide);
+            order = 0;
+            refresh_admin_preview({
+                slide: slides[pos],
+                horizontalIndex: pos,
+                verticalIndex: 0,
+                content: null,
+                fragmentOffset: 0
+            });
+            update_json(false, {
+                success: function() {
+                    delete_google_slides_assets(slide);
+                }
+            });
+        }
+
         function delete_slide() {
             // Delete current slide
             pageCollection = false;
+            var deletedSlide = null;
             if (Array.isArray(slides[pos].content) && slides[pos].content.length) {
                 content_index = get_content_index(pos, order);
                 title = slides[pos].content[content_index].name || slides[pos].title || 'Untitled slide';
@@ -703,6 +776,7 @@
                             alert('A presentation must contain at least one slide.');
                             return;
                         }
+                        deletedSlide = slides[pos];
                         slides.splice(pos, 1);
                         pos = Math.min(pos, slides.length - 1);
                         order = 0;
@@ -727,12 +801,15 @@
                     }
                 }
                 else {
+                    var deletingGoogleSlide = slides[pos].type === 'google-slides';
                     if (slides.length === 1) {
                         alert('A presentation must contain at least one slide.');
                         return;
                     }
+                    deletedSlide = slides[pos];
                     slides.splice(pos, 1);
-                    pos = Math.min(pos, slides.length - 1);
+                    pos = deletingGoogleSlide ?
+                        Math.max(0, pos - 1) : Math.min(pos, slides.length - 1);
                     order = 0;
                     nextSelection = {
                         slide: slides[pos],
@@ -745,7 +822,11 @@
                 if (nextSelection && typeof refresh_admin_preview === 'function') {
                     refresh_admin_preview(nextSelection);
                 }
-                update_json();
+                update_json(false, {
+                    success: function() {
+                        delete_google_slides_assets(deletedSlide);
+                    }
+                });
             }
         }
 
@@ -789,7 +870,13 @@
             if (adding_slide === 1 || !slides.length) {
                 return;
             }
-            if (composerMode === 'subpage' && slides[pos].type === 'media') {
+            if (composerMode === 'subpage' &&
+                    slides[pos].type === 'google-slides') {
+                alert('A subpage cannot be added to a live Google Slides column. Live mode does not support extra rows.');
+                return;
+            }
+            if (composerMode === 'subpage' &&
+                    slides[pos].type === 'media') {
                 alert('A subpage cannot be added to a media slide. Add a new slide column instead.');
                 return;
             }
@@ -933,12 +1020,7 @@
             if (admin_navigation_mode !== 'live') {
                 return;
             }
-            socket.emit('control', {
-                'type': 'pos',
-                'value': [pos, order],
-                'from': 'admin',
-                'live_sync': true
-            });
+            send_admin_live_position();
         }
 
         function align_live_mode_to_lead() {
@@ -1247,6 +1329,9 @@
                     break;
                 case '2':
                     add_media_slide();
+                    break;
+                case '9':
+                    GoogleSlides.beginImport();
                     break;
                 case '3':
                     delete_slide();

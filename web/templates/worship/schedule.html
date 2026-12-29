@@ -104,13 +104,19 @@ display:block;
  display: none;
 }
 
+.year_nav {
+ text-align: center;
+}
+
 }
 </style>
 {% endblock %}
 
 {% block content %}
+<div class="year_nav"></div>
 <div id="calendar-container">
 </div>
+<div class="year_nav"></div>
 {% endblock %}
 
 {% block extra_js %}
@@ -119,9 +125,15 @@ display:block;
     let booked = {{ booked|safe }};
     let marked = {{ marked|safe }};
     let sunday = "{{ sunday|safe }}";
+    let years = {{ years|safe }};
     let roles = ['', 'Lead', 'Co-lead', 'Piano']
+    let this_year = years[0];
 
     $(document).ready(function () {
+        var title = '<b>' + this_year + ' Worship Schedule</b>&nbsp;&nbsp;';
+        y_links = years[1].filter(o=> o!= this_year).map(o=> o.replaceAll(o, '<a href="?year=' + o + '">' + o + '</a>'));
+        title += '[' + y_links.join(' | ') + ']';
+        $('.year_nav').html(title);
         get_info();
         secondFunction();
         move_top('date="'+sunday + '"');

@@ -266,6 +266,8 @@
     span.hl-tag { color: #ed64a6; font-weight: bold; }
     span.hl-intro { color: #718096; font-weight: bold; }
     span.hl-outro { color: #4a5568; font-weight: bold; }
+    span.hl-break { color: #718096; font-weight: bold; }
+    span.hl-break-hint { color: #a0aec0; font-style: italic; font-weight: normal; }
     
     /* =========================================
         Chords/Tags and Sequence
@@ -605,6 +607,7 @@
                 <span class="sequence" data-tag="tag">Tag</span>
                 <span class="sequence" data-tag="intro">Intro</span>
                 <span class="sequence" data-tag="outro">Outro</span>
+                <span class="sequence split-slide" data-tag="-">- Split slide</span>
             </div>
 
             <div class="tag-group">
@@ -884,6 +887,9 @@
             }
         });
 
+        text = text.replace(/^-(?=\n|$)/gm,
+            '<span class="hl-break">-</span><span class="hl-break-hint"> (split slide)</span>');
+
         // Fix textarea trailing newline scrolling tracking offset bug
         if (text.endsWith('\n')) text += ' ';
         
@@ -891,7 +897,7 @@
     }
 
     // --- Editor Interaction ---
-    function insertAtCursor(tag, isPaired) {
+    function insertAtCursor(tag, isPaired, isRaw) {
         const txtarea = lastFocusedTextarea || document.getElementById('lyrics_lang1');
         txtarea.focus();
 
@@ -899,9 +905,18 @@
         const finish = txtarea.selectionEnd;
         const sel = txtarea.value.substring(start, finish);
 
-        let textToInsert = isPaired 
-            ? `[${tag}]\n${sel}` 
-            : `[${tag}]`;
+        let textToInsert;
+        if (isRaw) {
+            const before = txtarea.value.substring(0, start);
+            const after = txtarea.value.substring(finish);
+            const prefix = before && !before.endsWith('\n') ? '\n' : '';
+            const suffix = after && !after.startsWith('\n') ? '\n' : '';
+            textToInsert = prefix + tag + suffix;
+        } else {
+            textToInsert = isPaired
+                ? `[${tag}]\n${sel}`
+                : `[${tag}]`;
+        }
 
         if (!document.execCommand('insertText', false, textToInsert)) {
             const value = txtarea.value;
@@ -1584,7 +1599,9 @@
         });
 
         $('.sequence').click(function() {
-            insertAtCursor($(this).data('tag'), true);
+            const $helper = $(this);
+            insertAtCursor($helper.data('tag'), !$helper.hasClass('split-slide'),
+                $helper.hasClass('split-slide'));
         });
 
         $('#sequence_buttons').on('click', '.sequence-choice', function() {

@@ -19,17 +19,38 @@ from app import parser as Parser
 from app import utils as Utils
 from app import tools as Tools
 from web.api import api
+from web.google_slides import google_slides
 import json
 
 app = Flask(__name__)
+app.config.from_pyfile(
+    os.path.join(os.path.dirname(__file__), 'local_settings.py'),
+    silent=True,
+)
+for setting in (
+    'FLASK_SECRET_KEY',
+    'GOOGLE_OAUTH_CLIENT_ID',
+    'GOOGLE_OAUTH_CLIENT_SECRET',
+    'GOOGLE_OAUTH_REDIRECT_URI',
+    'GOOGLE_API_KEY',
+    'GOOGLE_PROJECT_NUMBER',
+):
+    if setting in os.environ:
+        app.config[setting] = os.environ[setting]
+app.secret_key = app.config.get('FLASK_SECRET_KEY')
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE='Lax',
+    SESSION_COOKIE_SECURE=app.config.get('GOOGLE_OAUTH_REDIRECT_URI', '').startswith('https://'),
+)
 # register blueprint of API
 app.register_blueprint(api, url_prefix='/API')
+app.register_blueprint(google_slides, url_prefix='/API/google-slides')
 
 # Add cache headers for static (profile picture) images to reduce bandwidth
 @app.after_request
 def add_cache_headers(response):
-    if request.path.startswith('/static/img/'):
-        # Cache images for 30 days
+    if request.path.startswith(('/static/img/', '/static/google-slides/')):
         response.headers['Cache-Control'] = 'public, max-age=2592000, immutable'
     return response
 
@@ -72,36 +93,44 @@ def sync_live_mode():
 	response = dict(slides_data)
 	response['control_type'] = 'pos'
 	response['target_mode'] = ''
-	response['live_sync'] = True
 	response['from'] = 'lead'
 	emit('response', response, broadcast=True)
+
+def _accept_control(data):
+	control_type = data.get('type')
+	if (control_type == 'display_mode' and
+			data.get('value') not in ('normal', 'blank', 'blackout')):
+		return False
+	return True
+
+def _update_control_state(data):
+	control_type = data['type']
+	if control_type == 'pos':
+		slides_data['dynamic'] = ''
+		if slides_data['pos'][0] != data['value'][0]:
+			slides_data['key'] = 0
+	slides_data[control_type] = data['value']
+	slides_data['from'] = data.get('from')
+
+def _build_control_response(data):
+	control_type = data['type']
+	response = dict(slides_data)
+	response['control_type'] = control_type
+	response['target_mode'] = data.get('mode', '')
+	if control_type == 'pos':
+		response['sender_id'] = data.get('sender_id')
+		response['sequence'] = data.get('sequence')
+	elif control_type == 'display_mode':
+		response['value'] = slides_data['display_mode']
+	return response
 
 @socketio.on('control')
 def handle_control(data):
 	print('Received message:', data)
-	if (data.get('type') == 'display_mode' and
-			data.get('value') not in ('normal', 'blank', 'blackout')):
+	if not _accept_control(data):
 		return
-	# Edit Mode keeps Admin navigation local. Live Mode marks its position
-	# updates explicitly so those events can move both Lead and View.
-	if (data.get('type') == 'pos' and data.get('from') == 'admin' and
-			not data.get('live_sync')):
-		return
-	if data['type'] == 'pos': # When data is about position change, empty dynamic
-		slides_data['dynamic'] = ''
-		if slides_data['pos'][0] != data['value'][0]: # When pos is different (new slide), change key to 0
-			slides_data['key'] = 0
-	slides_data[data['type']] = data['value']
-	# Older admin pages did not include "from" for broadcast messages. An empty
-	# source still tells every connected display to process the live update.
-	slides_data['from'] = data.get('from', '')
-	response = dict(slides_data)
-	response['control_type'] = data['type']
-	response['target_mode'] = data.get('mode', '')
-	response['live_sync'] = bool(data.get('live_sync'))
-	if data['type'] == 'display_mode':
-		response['value'] = slides_data['display_mode']
-	emit('response', response, broadcast=True)
+	_update_control_state(data)
+	emit('response', _build_control_response(data), broadcast=True)
 
 @socketio.on('msg')
 def handle_announcement(data):
@@ -246,9 +275,11 @@ def get_weekly_sheets(id):
 
 @app.route("/worship/schedule")
 def schedule():
-	now = datetime.now()
-	year = str(now.year)
-	sundays = __get_sundays()
+	year = request.args.get('year', None)
+	if not year:
+		now = datetime.now()
+		year = str(now.year)
+	sundays = __get_sundays(year)
 	allsundays = sundays['all']
 	assigned = []
 	booked = Utils.list_team(year)
@@ -259,7 +290,13 @@ def schedule():
 			assigned.append([sun, []])
 	team = Utils.list_team()
 	marked = Utils.get_marked_user()
-	return render_template('worship/schedule.html', booked=assigned, team=team, marked=marked, sunday=sundays['sunday'])
+	all_worship_dates = Utils.get_worship_dates()
+	available_years = sorted({
+		str(date[:4])
+		for date in all_worship_dates
+		if date and len(date) >= 4 and date[:4].isdigit()
+	})
+	return render_template('worship/schedule.html', booked=assigned, team=team, marked=marked, sunday=sundays['sunday'], years=[year, available_years])
 
 @app.route("/song/list")
 def song_list():
@@ -445,6 +482,10 @@ def slides_viewer(mode=None):
 			if mode == 'admin-experimental':
 				admin_template = 'slides/slides_admin_experimental.html'
 			return render_template(admin_template, presentation=slides_data, mode='admin')
+	elif mode == 'presenter':
+		# This controller intentionally has no shared lock.
+		__update_client_mode('')
+		return render_template('slides/slides_presenter.html', presentation=slides_data, mode='admin')
 	elif mode in ('lead', 'lead-experimental'):
 		if len(client['lead']) > 0:
 			__update_client_mode('')
@@ -499,13 +540,12 @@ def admin_people():
 
 @app.route("/admin/calendar")
 def admin_calendar():
-	now = datetime.now()
-	year = now.year
-	column, calendar = Utils.get_calendar(str(year))
-	# Include the year after
-	column1, calendar1 = Utils.get_calendar(str(year+1))
-	calendar += calendar1
-	return render_template('admin/calendar.html', column=column, calendar=calendar)
+	year = request.args.get('year', None)
+	if not year:
+		now = datetime.now()
+		year = now.year
+	column, calendar, years = Utils.get_calendar(str(year))
+	return render_template('admin/calendar.html', column=column, calendar=calendar, years=[year, years])
 
 @app.route("/admin/report/<id>")
 def admin_report(id):
@@ -535,8 +575,8 @@ def playground(name):
 	'''
 	return render_template(name+'.html')
 
-def __get_sundays():
-	sundays = Tools.allsundays()
+def __get_sundays(year=None):
+	sundays = Tools.allsundays(year)
 	id = Utils.get_worship_id(sundays[0])[0]
 	return dict(sunday=sundays[0], all=sundays[1], worship_id=id)
 

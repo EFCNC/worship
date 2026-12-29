@@ -118,6 +118,26 @@ WASP helps churches plan each Sunday service with:
     make setup
     ```
     * Optional ESV API key can be obtained here: [https://api.esv.org/](https://api.esv.org/)
+
+### Google Slides import setup
+
+The Import Slides popup accepts a Google Slides link or lets you choose a presentation from Google Drive. Public Google Slides shared as "Anyone with the link" can be imported without signing in. Private link imports use the server-side OAuth flow; Drive Picker asks Google for a short-lived access token and only imports the file you select. For local development, copy `web/local_settings.example.py` to `web/local_settings.py` and fill in the values below. That local file is ignored by Git. Environment variables with the same names are also supported and take precedence, which is preferred for deployment:
+
+- `FLASK_SECRET_KEY` — generate a long, random value with `python3 -c "import secrets; print(secrets.token_urlsafe(32))"`. Keep it stable; changing it invalidates existing Flask sessions.
+- `GOOGLE_OAUTH_CLIENT_ID` and `GOOGLE_OAUTH_CLIENT_SECRET` — credentials for a Google OAuth web application.
+- `GOOGLE_OAUTH_REDIRECT_URI` — the registered callback URL, ending in `/API/google-slides/oauth/callback`.
+- `GOOGLE_API_KEY` — a browser API key used by Google Picker. It is visible to browsers, so restrict it to the Google Picker API and your site.
+- `GOOGLE_PROJECT_NUMBER` — the numeric Google Cloud project number used as the Picker app ID.
+
+Enable the Google Picker API in the same Cloud project. Google Console has two different allowlists:
+
+- **OAuth client → Authorized JavaScript origins:** add the app's origin only, with no path or wildcard (for example, `http://localhost:5000`). If using a forwarded or hosted address, use the exact origin shown in the browser's address bar.
+- **OAuth client → Authorized redirect URIs:** register the exact callback URL ending in `/API/google-slides/oauth/callback`.
+- **API key → Website restrictions:** add the app's URL pattern (for example, `http://localhost:5000/*`) and `https://docs.google.com/*` for the Picker frame.
+
+The Picker and standard Drive API tier are quota-limited and do not incur charges under Google's published standard tier. Do not put the Flask key or OAuth client secret in `web/static/js/config.js`: that file is sent to every browser. The Picker API key is intentionally browser-visible and should be restricted as described above. The ESV key in that file is likewise visible to users, so treat it as a public client-side token. Private imports use Drive read access for the link-based OAuth flow; Picker requests access only to the selected file. Access tokens are discarded after the deck's HTML and images are copied locally. Public imports use no Google credentials. Imported files are served to anyone who can access the worship app, consistent with the app's current presentation access model. Google viewer resources are fetched through the app and need to be reachable the first time the deck is viewed.
+
+Google Slides imports offer **Live / animated** mode and **Static PDF slides (backup)**. Live mode uses embedded HTML and captures animation-state SVG previews in the browser, cached in IndexedDB. PDF mode renders one static image per physical page; the PDF itself is held in memory and discarded, while the rendered page images remain on the server for saved presentations.
 4. Start the web server:
    ```sh
    python web/index.py

@@ -110,6 +110,14 @@
         return element;
     }
 
+    function isDeletableColumn(slide) {
+        return Boolean(slide && (
+            slide.type === 'google-slides' ||
+            slide.type === 'google-slides-pdf' ||
+            slide.type === 'bible'
+        ));
+    }
+
     function plainText(value) {
         var holder = document.createElement('div');
         holder.innerHTML = value || '';
@@ -124,6 +132,8 @@
         thumbnail.dataset.horizontalIndex = horizontalIndex;
         thumbnail.dataset.verticalIndex = verticalIndex;
         thumbnail.dataset.pageId = pageId;
+        thumbnail.dataset.googleDeckId = section.dataset.googleDeckId || '';
+        thumbnail.dataset.googleFlatStep = section.dataset.googleFlatStep || '';
 
         var stage = makeElement('div', 'matrix-thumbnail-stage');
         var background = makeElement('div', 'matrix-thumbnail-background');
@@ -135,7 +145,17 @@
         background.style.filter = 'brightness(' + get_slide_background_brightness(slide) + ')';
 
         var canvas = makeElement('div', 'matrix-thumbnail-canvas');
+        var googlePreview = section.dataset.googlePreview || section.dataset.googleThumbnail;
+        if (googlePreview) {
+            var preview = makeElement('img', 'matrix-google-slides-preview');
+            preview.src = googlePreview;
+            preview.alt = '';
+            canvas.appendChild(preview);
+        }
         Array.from(section.children).forEach(function (child) {
+            if (child.classList.contains('google-slide-preview-source')) {
+                return;
+            }
             var clone = child.cloneNode(true);
             clone.removeAttribute('contenteditable');
             clone.querySelectorAll('[contenteditable], img').forEach(function (nested) {
@@ -149,6 +169,11 @@
             var media = makeElement('div', 'matrix-media-label');
             media.textContent = 'Media\n' + section.getAttribute('data-background-iframe');
             canvas.appendChild(media);
+        }
+        if (!canvas.children.length && slide.type === 'google-slides') {
+            var googleSlides = makeElement('div', 'matrix-media-label');
+            googleSlides.textContent = 'Google Slides\n' + plainText(slide.title);
+            canvas.appendChild(googleSlides);
         }
 
         var badge = makeElement('span', 'matrix-thumbnail-badge');
@@ -168,6 +193,25 @@
         var title = makeElement('span', 'matrix-column-title');
         title.textContent = plainText(slide.title) || 'Untitled slide';
         header.appendChild(title);
+        if (isDeletableColumn(slide)) {
+            var deleteButton = makeElement('button', 'matrix-column-delete');
+            deleteButton.type = 'button';
+            deleteButton.textContent = '\u00d7';
+            var columnType = slide.type === 'google-slides' ||
+                slide.type === 'google-slides-pdf' ? 'Google Slides' : 'Bible';
+            deleteButton.title = 'Delete entire ' + columnType + ' column';
+            deleteButton.setAttribute('aria-label', 'Delete entire ' + columnType + ' column');
+            deleteButton.addEventListener('mousedown', function(event) {
+                event.stopPropagation();
+            });
+            deleteButton.addEventListener('click', function(event) {
+                event.stopPropagation();
+                if (typeof delete_slide_column === 'function') {
+                    delete_slide_column(horizontalIndex);
+                }
+            });
+            header.appendChild(deleteButton);
+        }
 
         var pages = makeElement('div', 'slide-matrix-pages');
         pages.dataset.slideId = slideId;
@@ -360,6 +404,33 @@
         });
     }
 
+    function updateGoogleSlidePreview(event) {
+        if (!generalView || !event.detail || !event.detail.previewUrl) {
+            return;
+        }
+        document.querySelectorAll('.matrix-thumbnail').forEach(function(thumbnail) {
+            if (thumbnail.dataset.googleDeckId !== event.detail.deckId ||
+                    Number(thumbnail.dataset.googleFlatStep) !== event.detail.flatStep) {
+                return;
+            }
+            var canvas = thumbnail.querySelector('.matrix-thumbnail-canvas');
+            if (!canvas) {
+                return;
+            }
+            var image = canvas.querySelector('.matrix-google-slides-preview');
+            if (!image) {
+                image = makeElement('img', 'matrix-google-slides-preview');
+                image.alt = '';
+                var label = canvas.querySelector('.matrix-media-label');
+                if (label) {
+                    label.remove();
+                }
+                canvas.prepend(image);
+            }
+            image.src = event.detail.previewUrl;
+        });
+    }
+
     function refresh_admin_preview(selectionDescriptor) {
         if (!slides.length) {
             suppressNextLoadRender = true;
@@ -379,6 +450,9 @@
         pos = next.h;
         order = next.v;
         Reveal.slide(pos, order);
+        if (window.GoogleSlides && typeof window.GoogleSlides.refresh === 'function') {
+            window.GoogleSlides.refresh();
+        }
         content_index = typeof get_content_index === 'function' ? get_content_index(pos, order) : 0;
         change_slide();
         if (generalView) {
@@ -417,7 +491,7 @@
     function hasPriorityEscapeUi() {
         return Array.from(document.querySelectorAll(
             '.ui-dialog, dialog[open], [role="dialog"][aria-modal="true"], ' +
-            '#msgbox, #bible_panel'
+            '#msgbox'
         )).some(isVisible);
     }
 
@@ -519,12 +593,15 @@
         }
     });
 
+    document.addEventListener('google-slides:preview', updateGoogleSlidePreview);
+
     window.toggle_general_view = toggle_general_view;
     window.refresh_admin_preview = refresh_admin_preview;
     window.update_matrix_selection = update_matrix_selection;
     window.update_matrix_background_preview = update_matrix_background_preview;
     window.AdminSlideMatrix = {
         isGeneralView: function () { return generalView; },
+        isDeletableColumn: isDeletableColumn,
         render: renderSlideMatrix
     };
 }());

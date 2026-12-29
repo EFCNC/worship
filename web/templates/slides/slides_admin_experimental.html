@@ -5,17 +5,26 @@
 {% block extra_css %}
     <script src="/static/vendor/socket.io/socket.io.js"></script>
     <script src="/static/js/presentation.js"></script>
+    <script src="/static/js/dialog_close.js"></script>
+    <script src="/static/vendor/sortablejs/Sortable.min.js"></script>
+    <script src="/static/js/lyrics_editor.js"></script>
     <script src="/static/js/config.js"></script>
     <script src="/static/js/bible.js"></script>
     <script src="/static/js/slides_admin_matrix.js"></script>
     <link href="/static/css/presentation.css" rel="stylesheet">
     <link href="/static/css/slides_admin_matrix.css" rel="stylesheet">
+    <link href="/static/css/google_slides_import.css" rel="stylesheet">
     <link rel="stylesheet" href="/static/vendor/jquery/jquery-ui.css">
     <link rel="stylesheet" href="/static/vendor/reveal/reset.css">
     <link rel="stylesheet" href="/static/vendor/reveal/reveal.css">
     <link rel="stylesheet" href="/static/vendor/reveal/theme/black.css">
     <script src="/static/vendor/reveal/reveal.js"></script>
+    <script src="/static/js/google_slides.js"></script>
     <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" rel="stylesheet">
+    <!-- <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=add_column_right" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=splitscreen_vertical_add" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&icon_names=splitscreen_vertical_add" /> -->
 <style>
     
 /* ==========================================================================
@@ -123,6 +132,7 @@ header#header button {
     min-width: 0;
     min-height: 0;
     overflow: hidden;
+    position: relative;
 }
 
 .admin_container .slide-viewport > .reveal {
@@ -282,6 +292,15 @@ body.presentation-background-only #admin_broadcast_banner { top: 52px; }
     font-size: 14px;
 }
 
+#open_lyrics_editor {
+    padding: 6px 16px;
+    border: 1px solid #59616c;
+    border-radius: 5px;
+    background: #262b32;
+    color: #fff;
+    cursor: pointer;
+}
+
 #msgbox { display: none; }
 
 #msgbox textarea {
@@ -295,17 +314,17 @@ body.presentation-background-only #admin_broadcast_banner { top: 52px; }
 /* ---- 5. Icons, mode switch, toast --------------------------------------- */
 /* NOTE: these are global, so they also restyle any other .material-icons on
    the page (e.g. the site header). Scope under .menu if that isn't intended. */
-.material-icons {
+.material-icons, .material-symbols-outlined {
     font-size: 40px;
     padding: 10px;
 }
 
-.material-icons.small {
+.material-icons.small, .material-symbols-outlined.small {
     font-size: 25px;
     padding: 4px;
 }
 
-.material-icons:hover {
+.material-icons:hover, .material-symbols-outlined:hover {
     cursor: pointer;
     color: #fff;
     background-color: #000;
@@ -523,6 +542,12 @@ body.presentation-background-only #admin_broadcast_banner { top: 52px; }
 
 #bible_results { margin-top: 8px; }
 
+.bible-actions {
+    display: flex;
+    gap: 6px;
+    margin-top: 4px;
+}
+
 #bible_pages {
     max-height: 260px;
     overflow-y: auto;
@@ -549,9 +574,9 @@ body.presentation-background-only #admin_broadcast_banner { top: 52px; }
 .bible-page-zh { color: #fff; }
 .bible-page-en { margin-top: 4px; color: #ffd800; }
 
-#bible_results .bible-button {
-    width: 100%;
-    margin-top: 4px;
+.bible-actions .bible-button {
+    flex: 1 1 0;
+    min-width: 0;
 }
 
 /* ---- 8. Sequence preview ------------------------------------------------ */
@@ -646,6 +671,11 @@ body.presentation-background-only #admin_broadcast_banner { top: 52px; }
     left: auto !important;
     transform: none !important;
     opacity: 1 !important;
+}
+
+.mini-reveal-wrapper .slides section[data-google-deck-id] {
+    width: 1280px;
+    height: 720px;
 }
 
 /* ---- 9. Slide composer (modal) ------------------------------------------ */
@@ -778,6 +808,14 @@ body.presentation-background-only #admin_broadcast_banner { top: 52px; }
     cursor: pointer;
 }
 
+/* global.css adds button hover effects that don't belong in this pop-up */
+.slide-composer-card button,
+.slide-composer-card button:hover,
+.slide-composer-card button:active {
+    transform: none;
+    transition: none;
+}
+
 .slide-composer-actions #slide_composer_cancel {
     border-color: var(--admin-border);
     background: #28202f;
@@ -848,9 +886,9 @@ body.presentation-background-only #admin_broadcast_banner { top: 52px; }
         <div class="slide-viewport">
             <div class="reveal">
                 <div class="slides"></div>
-                <div class="presentation-blank-banner" role="status" aria-live="polite">!!! SLIDES ARE CURRENTLY BLANKED !!!</div>
                 <div id="admin_broadcast_banner" role="status" aria-live="polite" hidden></div>
             </div>
+            <div class="presentation-blank-banner" role="status" aria-live="polite">!!! SLIDES ARE CURRENTLY BLANKED !!!</div>
             <div id="slide_matrix" class="slide-matrix" aria-label="General slide view" hidden>
                 <div id="slide_matrix_columns" class="slide-matrix-columns"></div>
             </div>
@@ -866,9 +904,10 @@ body.presentation-background-only #admin_broadcast_banner { top: 52px; }
             <div id="admin_sidebar_content">
                 <div id="control_panel">
                     <i name="0" id="save" class="material-icons small" title="Refresh Slide">&#xE5D5;</i>
-                    <i class="material-icons small" name="1" data-admin-mode-control="edit" title="Add New Slide (Column)">&#xE146;</i>
-                    <i class="material-icons small" name="subpage" data-admin-mode-control="edit" title="Add New Subpage (Row)">&#xE147;</i>
+                    <i class="material-symbols-outlined small" name="1" data-admin-mode-control="edit" title="Add New Slide (Column)">&#xf4fc;</i>
+                    <i class="material-symbols-outlined small" name="subpage" data-admin-mode-control="edit" title="Add New Subpage (Row)">&#xf4fd;</i>
                     <i class="material-icons small" name="2" data-admin-mode-control="edit" title="Add an Image or Video Slide">&#xE04A;</i>
+                    <i class="material-icons small" name="9" data-admin-mode-control="edit" title="Import slides">&#xe65c;</i>
                     <i class="material-icons small" name="bible" data-admin-mode-control="edit" title="Add a Bible Slide (Chinese + English)">book</i>
                     <i class="material-icons small" name="3" data-admin-mode-control="edit" title="Delete current Slide">&#xE92B;</i>
                     <i class="material-icons small" name="4" data-admin-mode-control="edit" title="Change Background">&#xE3F4;</i>
@@ -897,11 +936,14 @@ body.presentation-background-only #admin_broadcast_banner { top: 52px; }
                     <div id="bible_status" role="status" aria-live="polite"></div>
                     <div id="bible_results" hidden>
                         <div id="bible_pages"></div>
-                        <button type="button" id="bible_add_btn" class="bible-button">Add Slide</button>
+                        <div class="bible-actions">
+                            <button type="button" id="bible_add_btn" class="bible-button">Add New Column</button>
+                            <button type="button" id="bible_add_row_btn" class="bible-button">Add Rows Below</button>
+                        </div>
                     </div>
                 </div>
                 <b>Title</b><div id="slide_title" class="admin title" title="Slide Title" contenteditable="true"></div><br/><b>Notes</b><div id="slide_notes" class="admin notes" title="Slide Notes" contenteditable="true"></div>
-                <div class="fragment-control-row"><span title="Set the numbers of line in one slide. 0=all lines">Fragment:</span><select id="fragment"></select></div>
+                <div class="fragment-control-row"><span title="Set the number of lines per slide. 0=use split-slide markers; no markers=all lines" class="fragment-field">Fragment:</span><select id="fragment" class="fragment-field"></select><button type="button" id="open_lyrics_editor" style="display:none">Editor</button></div>
             </div>
         </section>
         <section class="sidebar-panel" id="sequence-panel" role="tabpanel" aria-labelledby="sequence-tab" hidden>
@@ -942,8 +984,8 @@ body.presentation-background-only #admin_broadcast_banner { top: 52px; }
                 </label>
             </div>
             <div class="slide-composer-actions">
-                <button type="button" id="slide_composer_apply">Apply</button>
                 <button type="button" id="slide_composer_cancel">Cancel</button>
+                <button type="button" id="slide_composer_apply">Add</button>
             </div>
         </div>
     </div>
@@ -1113,11 +1155,16 @@ function scroll_admin_sequence_to_current() {
     }
 }
 
-function update_admin_sequence_preview() {
+function update_admin_sequence_preview(preserveScroll) {
     // Skip the (expensive) rebuild while the tab is hidden; select_admin_tab() rebuilds on show.
     if ($('#sequence-panel').prop('hidden')) {
         return;
     }
+    var previewContainer = document.querySelector('.preview');
+    var previousScroll = previewContainer ? {
+        left: previewContainer.scrollLeft,
+        top: previewContainer.scrollTop
+    } : null;
     var previewMarkup = '';
     var horizontalSlide = Reveal.getSlide(pos, 0);
     var previewSlides = [];
@@ -1136,9 +1183,14 @@ function update_admin_sequence_preview() {
         if (!section || (index > 0 && section === Reveal.getSlide(pos, index - 1))) {
             break;
         }
-        var sectionName = $(section).children().attr('name');
+        var googleSlide = section.dataset.googleDeckId !== undefined;
+        var sectionName = googleSlide ?
+            'Google Slide ' + (Number(section.dataset.googleSlideIndex) + 1) :
+            $(section).children().attr('name');
         var sourceOrder = section.getAttribute('order');
-        var groupKey = sectionName ? JSON.stringify([sectionName, sourceOrder]) : null;
+        var groupKey = googleSlide ?
+            JSON.stringify([section.dataset.googleDeckId, section.dataset.googleSlideIndex]) :
+            sectionName ? JSON.stringify([sectionName, sourceOrder]) : null;
         previewSlides.push({ section: section, name: sectionName, groupKey: groupKey });
         if (groupKey) {
             groupCounts[groupKey] = (groupCounts[groupKey] || 0) + 1;
@@ -1146,14 +1198,29 @@ function update_admin_sequence_preview() {
     }
 
     previewSlides.forEach(function(previewSlide, index) {
-        var label = previewSlide.name || 'Slide ' + (index + 1);
+        var groupIndex;
         if (previewSlide.groupKey && groupCounts[previewSlide.groupKey] > 1) {
             groupIndexes[previewSlide.groupKey] = (groupIndexes[previewSlide.groupKey] || 0) + 1;
-            label += '.' + groupIndexes[previewSlide.groupKey];
+            groupIndex = groupIndexes[previewSlide.groupKey];
         }
+        var label = format_sequence_slide_label(
+            previewSlide.name || 'Slide ' + (index + 1), groupIndex
+        );
         var isPresent = previewSlide.section.classList.contains('present') ? 'present' : '';
+        var previewImage = '';
+        if (previewSlide.section.dataset.googleDeckId) {
+            var googlePreview = previewSlide.section.dataset.googlePreview ||
+                previewSlide.section.dataset.googleThumbnail;
+            previewImage = googlePreview ?
+                '<img src="' + googlePreview +
+                    '" class="google-slide-sequence-preview" alt="">' :
+                '<div class="google-slide-sequence-placeholder">Google Slides</div>';
+        }
         var miniature = '<div class="reveal mini-reveal-wrapper"><div class="slides">' +
-            previewSlide.section.outerHTML + '</div></div>';
+            previewSlide.section.outerHTML.replace(
+                /<\/section>$/,
+                previewImage + '</section>'
+            ) + '</div></div>';
         previewMarkup += '<div class="preview-wrapper admin-preview-wrapper ' + isPresent +
             '" id="admin-slide-preview-' + index + '" data-order="' + index + '">' +
             '<div class="preview_name">' + label + '</div>' +
@@ -1163,11 +1230,24 @@ function update_admin_sequence_preview() {
     $('.preview').html(previewMarkup);
     var previewOrder = order;
     window.requestAnimationFrame(function() {
-        if (previewOrder === order) {
+        if (previewOrder !== order) {
+            return;
+        }
+        if (preserveScroll && previousScroll) {
+            previewContainer.scrollTo({
+                left: previousScroll.left,
+                top: previousScroll.top,
+                behavior: 'auto'
+            });
+        } else {
             scroll_admin_sequence_to_current();
         }
     });
 }
+
+document.addEventListener('google-slides:preview', function() {
+    update_admin_sequence_preview(true);
+});
 
 // Only one of these sidebar panels is open at a time. Leaving the background
 // panel through another panel discards its unconfirmed preview.
@@ -1206,12 +1286,7 @@ function sync_admin_live_position() {
     if (admin_navigation_mode !== 'live') {
         return;
     }
-    socket.emit('control', {
-        'type': 'pos',
-        'value': [pos, order],
-        'from': 'admin',
-        'live_sync': true
-    });
+    send_admin_live_position();
 }
 
 function set_admin_navigation_mode(nextMode, announce) {
@@ -1230,7 +1305,11 @@ function set_admin_navigation_mode(nextMode, announce) {
     if (nextMode === 'live') {
         discard_background_preview();
         $('#bible_panel').hide();
+        select_admin_tab('sequence');
         socket.emit('sync_live_mode');       // align Live mode to the lead
+    }
+    else {
+        select_admin_tab('tools');
     }
     if (announce !== false) {
         show_admin_toast(text.toast, text.toastType);
@@ -1286,8 +1365,14 @@ $(document).on('change', '[contenteditable]', function() {
 // An .origin / .region text block. Its siblings with the same `order` attribute
 // are joined with <br/> and stored under content[order].
 function save_slide_text_field($field) {
-    var key = $field.hasClass('origin') ? 'origin_text' :
-              $field.hasClass('region') ? 'region_text' : null;
+    var language = $field.attr('data-language');
+    var page = slides[pos].content[$field.parent().parent().attr('order')];
+    if (language && slides[pos].type === 'song' && !(page && page.manual)) {
+        save_song_lyrics_field($field, language);
+        return;
+    }
+    var key = language || ($field.hasClass('origin') ? 'origin_text' :
+              $field.hasClass('region') ? 'region_text' : null);
     if (!key) {
         return;
     }
@@ -1311,10 +1396,142 @@ function save_slide_text_field($field) {
     }
 }
 
+// The text of an edited block, one line per visual line
+function editable_text(element) {
+    var text = '';
+    element.childNodes.forEach(function(node) {
+        if (node.nodeType === 3) {
+            text += node.nodeValue;
+        }
+        else if (node.nodeName === 'BR') {
+            text += '\n';
+        }
+        else {
+            var isBlock = /^(DIV|P|LI)$/.test(node.nodeName);
+            if (isBlock && text && !/\n$/.test(text)) {
+                text += '\n';
+            }
+            text += editable_text(node);
+            if (isBlock && node.nextSibling) {
+                text += '\n';
+            }
+        }
+    });
+    return text.replace(/\u00a0/g, ' ');
+}
+
+// A song page holds one language's lines for one slide: replace only those lines
+function save_song_lyrics_field($field, language) {
+    var $page = $field.parent().parent();
+    var $column = $page.parent();
+    var horizontal = $column.parent().is('.slides') ? $column.index() : pos;
+    var orderNum = $page.attr('order');
+    var slide = slides[horizontal];
+    var item = slide.content[orderNum];
+    var key = LyricsEditor.languageKey(item, language);
+    var fragment = Number(slide.style.fragment) || 0;
+    var pageIndex = $column.children('section[order="' + orderNum + '"]').index($page);
+    var before = LyricsEditor.pageTexts(item[key], fragment);
+    var text = editable_text($field[0]).split('\n').filter(function(line) {
+        return line.trim();
+    }).join('\n');
+    if ((before[pageIndex] || '') === text) {
+        return;
+    }
+
+    LyricsEditor.keepOriginal(slide);
+    item[key] = LyricsEditor.replacePage(item[key], fragment, pageIndex, text);
+
+    // A typed "-" or a changed line count can move the page breaks: redraw to match
+    var after = LyricsEditor.pageTexts(item[key], fragment);
+    if (after.length !== Math.max(before.length, pageIndex + 1) ||
+            (after[pageIndex] || '') !== text) {
+        setTimeout(redraw_admin_slides, 0);
+    }
+}
+
+function redraw_admin_slides() {
+    load_slides();
+    Reveal.sync();
+    apply_background_brightness();
+    Reveal.slide(pos, order);
+    change_slide();
+    update_admin_section_navigation();
+    update_admin_sequence_preview();
+    update_matrix_selection();
+}
+
+$(document).on('click', '#open_lyrics_editor', function() {
+    LyricsEditor.open(pos, { onSaved: redraw_admin_slides });
+});
+
 $(document).on('change', '#fragment', function() {
     slides[pos].style.fragment = $(this).val();
     update_json();
 });
+
+function delete_google_slides_assets(slide) {
+    if (!slide || (slide.type !== 'google-slides' &&
+            slide.type !== 'google-slides-pdf')) {
+        return;
+    }
+    var importId = slide.import_id ||
+        (slide.content && slide.content.import_id);
+    if (!importId && Array.isArray(slide.content)) {
+        slide.content.some(function(page) {
+            var match = String(page && page.image_url || '').match(
+                /\/static\/google-slides\/([a-f0-9]{32})\//
+            );
+            if (match) {
+                importId = match[1];
+                return true;
+            }
+            return false;
+        });
+    }
+    if (!importId || !/^[a-f0-9]{32}$/.test(importId)) {
+        return;
+    }
+    if (typeof GoogleSlides !== 'undefined' &&
+            typeof GoogleSlides.deleteImportAssets === 'function') {
+        GoogleSlides.deleteImportAssets(slide);
+    }
+    else {
+        fetch('/API/google-slides/import/' + importId, {
+            method: 'DELETE'
+        });
+    }
+}
+
+function delete_slide_column(horizontalIndex) {
+    var slide = slides[horizontalIndex];
+    if (!AdminSlideMatrix.isDeletableColumn(slide)) {
+        return;
+    }
+    var columnType = slide.type === 'google-slides' ||
+        slide.type === 'google-slides-pdf' ? 'Google Slides' : 'Bible';
+    if (!confirm('This will delete the entire ' + columnType + ' column "' +
+            (slide.title || 'Untitled slide') + '", are you sure?')) {
+        return;
+    }
+    if (slides.length === 1) {
+        alert('A presentation must contain at least one slide.');
+        return;
+    }
+    var selectedSlide = slides[pos];
+    var deletingCurrent = horizontalIndex === pos;
+    slides.splice(horizontalIndex, 1);
+    pos = deletingCurrent ?
+        Math.max(0, horizontalIndex - 1) :
+        slides.indexOf(selectedSlide);
+    order = 0;
+    refresh_admin_preview(make_selection(slides[pos], pos, 0, null));
+    update_json(false, {
+        success: function() {
+            delete_google_slides_assets(slide);
+        }
+    });
+}
 
 function delete_slide() {
     var slide = slides[pos];
@@ -1335,13 +1552,16 @@ function delete_slide() {
     }
 
     var nextSelection;
+    var deletedSlide = null;
     if (removesWholeSlide) {
         if (slides.length === 1) {
             alert('A presentation must contain at least one slide.');
             return;
         }
+        deletedSlide = slide;
         slides.splice(pos, 1);
-        pos = Math.min(pos, slides.length - 1);
+        pos = slide.type === 'google-slides' ?
+            Math.max(0, pos - 1) : Math.min(pos, slides.length - 1);
         order = 0;
         nextSelection = make_selection(slides[pos], pos, 0, null);
     }
@@ -1351,7 +1571,11 @@ function delete_slide() {
         nextSelection = make_selection(slide, pos, 0, nextContent);
     }
     refresh_admin_preview(nextSelection);
-    update_json();
+    update_json(false, {
+        success: function() {
+            delete_google_slides_assets(deletedSlide);
+        }
+    });
 }
 
 function add_media_slide() {
@@ -1401,6 +1625,31 @@ function composer_text_to_html(value) {
     return $('<div>').text(value || '').html().replace(/\r?\n/g, '<br/>');
 }
 
+function can_add_subpage(slide) {
+    if (slide && slide.type === 'google-slides') {
+        alert('A subpage cannot be added to a live Google Slides column. Live mode does not support extra rows.');
+        return false;
+    }
+    if (slide && slide.type === 'media') {
+        alert('A subpage cannot be added to a media slide. Add a new slide column instead.');
+        return false;
+    }
+    return true;
+}
+
+function ensure_slide_content_array(slide) {
+    if (Array.isArray(slide.content)) {
+        return slide.content;
+    }
+    var legacyContent = slide.content || {};
+    slide.content = [{
+        name: 'Information',
+        origin_text: legacyContent.origin_text || '',
+        region_text: legacyContent.region_text || ''
+    }];
+    return slide.content;
+}
+
 function reset_slide_composer_fields() {
     $('#slide_composer_name, #slide_composer_origin, #slide_composer_region').val('');
     update_slide_composer_preview();
@@ -1415,8 +1664,8 @@ function open_slide_composer(composerMode) {
     if (adding_slide === 1 || !slides.length) {
         return;
     }
-    if (composerMode === 'subpage' && slides[pos].type === 'media') {
-        alert('A subpage cannot be added to a media slide. Add a new slide column instead.');
+    if (composerMode === 'subpage' &&
+            !can_add_subpage(slides[pos])) {
         return;
     }
     if (!AdminSlideMatrix.isGeneralView()) {
@@ -1523,17 +1772,10 @@ function apply_slide_composer() {
         slides.splice(state.horizontalIndex + 1, 0, create_custom_slide(content.name, [content], targetSlide));
     }
     else {
-        if (!Array.isArray(targetSlide.content)) {
-            var legacyContent = targetSlide.content || {};
-            targetSlide.content = [{
-                name: 'Information',
-                origin_text: legacyContent.origin_text || '',
-                region_text: legacyContent.region_text || ''
-            }];
-        }
+        var targetContent = ensure_slide_content_array(targetSlide);
         var selectedContentIndex = get_content_index(state.horizontalIndex, state.verticalIndex);
-        selectedContentIndex = Math.max(0, Math.min(selectedContentIndex, targetSlide.content.length - 1));
-        targetSlide.content.splice(selectedContentIndex + 1, 0, content);
+        selectedContentIndex = Math.max(0, Math.min(selectedContentIndex, targetContent.length - 1));
+        targetContent.splice(selectedContentIndex + 1, 0, content);
     }
 
     pos = state.horizontalIndex;
@@ -1735,6 +1977,7 @@ $(document).on('click', '#control_panel i, #edit_btn i', function() {
         case '1':       open_slide_composer('column'); break;       // Add Slide (Column)
         case 'subpage': open_slide_composer('subpage'); break;      // Add Subpage (Row)
         case '2':       add_media_slide(); break;
+        case '9':       GoogleSlides.beginImport(); break;
         case 'bible':   toggle_panel('bible_panel');                    // Bible slide
                         if ($('#bible_panel').is(':visible')) { $('#bible_query').trigger('focus'); }
                         break;
@@ -1763,7 +2006,12 @@ $(document).on('click', '#image_icons img', function() {
 });
 
 $(document).on('click', '#bible_search_btn', search_bible);
-$(document).on('click', '#bible_add_btn', add_bible_slide);
+$(document).on('click', '#bible_add_btn', function() {
+    add_bible_slide('column');
+});
+$(document).on('click', '#bible_add_row_btn', function() {
+    add_bible_slide('row');
+});
 $(document).on('keydown', '#bible_query', function(event) {
     // isComposing: Enter confirms an IME candidate (Chinese input); it must not start a search
     if (event.key === 'Enter' && !event.isComposing) {
@@ -1818,17 +2066,17 @@ $(document).on('click', '#admin_mode_switch button', function() {
 
 $(document).on('input', '#slide_composer_origin, #slide_composer_region', update_slide_composer_preview);
 $('#slide_composer_apply').on('click', apply_slide_composer);
-$('#slide_composer_cancel').on('click', function() {
-    close_slide_composer(true);
-});
-
-$(document).on('keydown', function(event) {
-    if (event.key === 'Escape' && $('#slide_composer').hasClass('is-open')) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
+var composer_guard = DialogClose.attach(document.getElementById('slide_composer'), {
+    panel: document.querySelector('.slide-composer-card'),
+    close: function() {
         close_slide_composer(true);
+    },
+    isDirty: function() {
+        return $('#slide_composer_name, #slide_composer_origin, #slide_composer_region')
+            .is(function() { return this.value.trim() !== ''; });
     }
 });
+$('#slide_composer_cancel').on('click', composer_guard.request);
 
 /* ---- 11. Reveal events & init ------------------------------------------- */
 
@@ -1940,9 +2188,9 @@ function build_bible_pages(passage) {
             verses: group.verses,
             content: {
                 name: passage.chapter + ':' + format_verse_ranges(group.verses.map(function(v) { return v.number; })),
-                origin_text: group.verses.filter(function(v) { return v.zh; })
+                zh: group.verses.filter(function(v) { return v.zh; })
                     .map(function(v) { return bible_verse_html(v, 'zh'); }).join('<br/>'),
-                region_text: group.verses.filter(function(v) { return v.en; })
+                en: group.verses.filter(function(v) { return v.en; })
                     .map(function(v) { return bible_verse_html(v, 'en'); }).join('<br/>'),
                 manual: true
             }
@@ -1966,7 +2214,10 @@ function render_bible_results(passage) {
         $('<div class="bible-page-en">').text(plain(page.verses, 'en')).appendTo($page);
         $pages.append($page);
     });
-    $('#bible_add_btn').text('Add Slide (' + pages.length + (pages.length === 1 ? ' page)' : ' pages)'));
+    var pageLabel = pages.length === 1 ? 'Page' : 'Pages';
+    var rowLabel = pages.length === 1 ? 'Row' : 'Rows';
+    $('#bible_add_btn').text('Add New Column (' + pages.length + ' ' + pageLabel + ')');
+    $('#bible_add_row_btn').text('Add Rows Below (' + pages.length + ' ' + rowLabel + ')');
     $('#bible_results').prop('hidden', false);
     set_bible_status(bible_pending.title);
 }
@@ -1997,7 +2248,7 @@ function search_bible() {
     });
 }
 
-function add_bible_slide() {
+function add_bible_slide(targetMode) {
     if (!bible_pending || !slides.length) {
         return;
     }
@@ -2007,17 +2258,36 @@ function add_bible_slide() {
         return;
     }
     var pages = pending.pages.map(function(page) { return page.content; });
-    var newSlide = create_custom_slide(composer_text_to_html(pending.title), pages, slides[pos], 'Bible');
-    var newIndex = pos + 1;
-    slides.splice(newIndex, 0, newSlide);
+    var targetSlide = slides[pos];
+    var targetIndex = pos;
+    var targetVerticalIndex = 0;
+    var toastMessage = 'Bible slide has been created.';
+
+    if (targetMode === 'row') {
+        if (!can_add_subpage(targetSlide)) {
+            return;
+        }
+        var targetContent = ensure_slide_content_array(targetSlide);
+        var selectedContentIndex = get_content_index(pos, order);
+        targetContent.splice(selectedContentIndex + 1, 0, ...pages);
+        targetVerticalIndex = order;
+        toastMessage = 'Bible pages have been added.';
+    }
+    else {
+        var newSlide = create_custom_slide(composer_text_to_html(pending.title), pages, targetSlide, 'Bible');
+        newSlide.lang = ['zh', 'en'];
+        targetIndex = pos + 1;
+        slides.splice(targetIndex, 0, newSlide);
+        targetSlide = newSlide;
+    }
 
     bible_pending = null;
     $('#bible_results').prop('hidden', true);
     set_bible_status('Added ' + pending.title + '.');
     $('#bible_query').trigger('focus').trigger('select');
 
-    refresh_admin_preview(make_selection(newSlide, newIndex, 0, null));   // jump to the new slide
-    show_admin_toast('Bible slide has been created.', 'applied');
+    refresh_admin_preview(make_selection(targetSlide, targetIndex, targetVerticalIndex, null));
+    show_admin_toast(toastMessage, 'applied');
     update_json();
 }
 </script>
