@@ -167,17 +167,7 @@
         });
         let lyricsHtml = '';
         for (const item of sequenceItems) {
-            const section = SongSequence.findSection(primaryBlock, item.name);
-            const secondarySection = SongSequence.findSection(secondaryBlock, item.name);
-            const chordLines = section && (section.lyrics_chord || section.lyrics);
-            const primaryTextLines = section && (section.lyrics_text || section.lyrics);
-            const secondaryTextLines = secondarySection && (secondarySection.lyrics_text || secondarySection.lyrics);
-            let chordStr = '';
-            if (Array.isArray(chordLines)) {
-                chordStr = chordLines[item.index] !== undefined ? chordLines[item.index] : (chordLines[0] || '');
-            } else if (typeof chordLines === 'string') {
-                chordStr = chordLines;
-            }
+            let chordStr = SongSequence.lineAt(primaryBlock, item.name, item.index, 'lyrics_chord');
             if (!chordStr) continue;
 
             if (transpose !== 0) {
@@ -187,8 +177,8 @@
             }
 
             if (isBilingual) {
-                const primaryText = Array.isArray(primaryTextLines) ? (primaryTextLines[item.index] || '') : (primaryTextLines || '');
-                const secondaryText = Array.isArray(secondaryTextLines) ? (secondaryTextLines[item.index] || '') : (secondaryTextLines || '');
+                const primaryText = SongSequence.lineAt(primaryBlock, item.name, item.index);
+                const secondaryText = SongSequence.lineAt(secondaryBlock, item.name, item.index);
                 const chordRows = chordStr.split(/\r?\n/);
                 const primaryRows = primaryText.split(/\r?\n/);
                 const secondaryRows = secondaryText.split(/\r?\n/);

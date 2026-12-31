@@ -867,8 +867,8 @@
         // Define all valid song structures
         const structureClasses = {
             'verse': 'hl-verse', 'chorus': 'hl-chorus', 'bridge': 'hl-bridge',
-            'pre-chorus': 'hl-prechorus', 'prechorus': 'hl-prechorus',
-            'post-chorus': 'hl-postchorus', 'postchorus': 'hl-postchorus',
+            'pre-chorus': 'hl-prechorus',
+            'post-chorus': 'hl-postchorus',
             'tag': 'hl-tag', 'vamp': 'hl-vamp', 'intro': 'hl-intro',
             'outro': 'hl-outro', 'interlude': 'hl-interlude', 'instrumental': 'hl-interlude'
         };
@@ -956,34 +956,6 @@
         return text.trim();
     }
 
-    // Converts textarea format back to JSON array [{name: "verse", lyrics: ["..."]}]
-    function parseTextToLyrics(rawText) {
-        const sectionRegex = /(?:^|\n)\[([a-zA-Z\-]+)\s*(\d+)?\][ \t]*\n([\s\S]*?)(?=\n\[[a-zA-Z\-]+\s*\d*\][ \t]*(?:\n|$)|$)/g;
-        let match;
-        let sectionsMap = {};
-
-        while ((match = sectionRegex.exec(rawText)) !== null) {
-            let sectionName = match[1].toLowerCase();
-            let textBody = match[3].trim(); 
-
-            // Initialize the array before determining the index
-            if (!sectionsMap[sectionName]) sectionsMap[sectionName] = [];
-            
-            // If a number is explicitly provided (e.g., [verse 2]), use it (subtract 1 for 0-index). 
-            // If no number is provided (e.g., [verse]), simply append to the end of the existing array.
-            let sectionIdx = match[2] ? parseInt(match[2]) - 1 : sectionsMap[sectionName].length;
-            
-            sectionsMap[sectionName][sectionIdx] = textBody;
-        }
-
-        let finalLyrics = [];
-        for (let name in sectionsMap) {
-            let arr = Array.from(sectionsMap[name] || []).map(x => x || "");
-            if (arr.length > 0) finalLyrics.push({ name: name, lyrics: arr });
-        }
-        return finalLyrics;
-    }
-
     function renderLangPriorityUI() {
         let $list =$('#lang_priority_list');
         $list.empty();
@@ -1054,7 +1026,12 @@
         if (target) {
             // Save the title and lyrics back to the in-memory array
             target.title = $(`#pane${paneNum}_title`).val();
-            target.lyrics = parseTextToLyrics($(`#lyrics_lang${paneNum}`).val());
+            const raw = $(`#lyrics_lang${paneNum}`).val();
+            const { lyrics, errors } = parseSectionText(raw);   // in worship.js
+            target.lyrics = lyrics;
+            // Keep text with mistakes as typed, so nothing is lost and save stays blocked
+            if (errors.length) target.draft = raw;
+            else delete target.draft;
         }
     }
 
@@ -1069,47 +1046,14 @@
         // Load the title and lyrics from memory into the UI
         let data = contentState.find(c => c.lang === targetLang);
         $(`#pane${paneNum}_title`).val(data ? (data.title || '') : '');
-        $(`#lyrics_lang${paneNum}`).val(data ? renderLyricsToText(data) : '');
+        $(`#lyrics_lang${paneNum}`).val(data ? (data.draft ?? renderLyricsToText(data)) : '');
         
         updateHighlights(`lyrics_lang${paneNum}`, `highlights_lang${paneNum}`);
         renderSequenceButtons();
     }
 
     function getSequenceOptions() {
-        const sections = new Map();
-
-        contentState.forEach(language => {
-            (language.lyrics || []).forEach(section => {
-                const sectionName = section.name || '';
-                const normalizedName = sectionName.toLowerCase().replace(/-/g, '');
-                if (!normalizedName) return;
-
-                if (!sections.has(normalizedName)) {
-                    sections.set(normalizedName, { name: sectionName, indices: new Set(), count: 0 });
-                }
-
-                const entry = sections.get(normalizedName);
-                (Array.isArray(section.lyrics) ? section.lyrics : []).forEach((text, index) => {
-                    if (typeof text === 'string' && text.trim()) {
-                        entry.indices.add(index);
-                        entry.count = Math.max(entry.count, index + 1);
-                    }
-                });
-            });
-        });
-
-        const options = [];
-        sections.forEach((section, normalizedName) => {
-            [...section.indices].sort((a, b) => a - b).forEach(index => {
-                let token = SEQUENCE_MAPPER.getShortTag(section.name, index, section.count);
-                if (SEQUENCE_MAPPER.parseToken(token).sectionName !== normalizedName) {
-                    token = `${normalizedName}${section.count > 1 ? index + 1 : ''}`;
-                }
-                options.push({ token, label: SEQUENCE_MAPPER.parseToken(token).displayHeader });
-            });
-        });
-
-        return options;
+        return SEQUENCE_MAPPER.getOptions(contentState);
     }
 
     function renderSequenceButtons() {

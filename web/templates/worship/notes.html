@@ -379,23 +379,6 @@ h3 {
         let primaryBlock = song.content.find(c => c.lang === lang1) || song.content[0];
         let secondaryBlock = song.content.find(c => c.lang === lang2) || (song.content.length > 1 ? song.content[1] : null);
 
-        const findSection = (block, secName) => {
-            if (!block || !Array.isArray(block.lyrics)) return null;
-            let target = secName.toLowerCase().replace('-', '');
-            return block.lyrics.find(s => s.name && s.name.toLowerCase().replace('-', '') === target);
-        };
-
-        const getSectionData = (block, secName, index, field) => {
-            let sec = findSection(block, secName);
-            if (!sec) return '';
-            let arr = sec[field] || sec.lyrics_text || sec.lyrics || [];
-            if (Array.isArray(arr)) {
-                return arr[index] !== undefined ? arr[index] : (arr[0] || '');
-            }
-            if (typeof arr === 'string') return arr;
-            return '';
-        };
-
         // Parse sequence, deduplicating repetitions unless fullSequence is true
         let sequenceItems = SongSequence.parseSequence(song.alt_sequence, primaryBlock, {
             fullSequence: isFullSequence
@@ -403,18 +386,17 @@ h3 {
 
         let contentHtml = '';
         for (let item of sequenceItems) {
-            let originText = getSectionData(primaryBlock, item.name, item.index, 'lyrics_text') ||
-                getSectionData(primaryBlock, item.name, item.index, 'lyrics');
-            let regionText = secondaryBlock ? (
-                getSectionData(secondaryBlock, item.name, item.index, 'lyrics_text') ||
-                getSectionData(secondaryBlock, item.name, item.index, 'lyrics')
-            ) : '';
+            // The raw entry covers a section that is chords only
+            const textOf = block => SongSequence.lineAt(block, item.name, item.index) ||
+                SongSequence.lineAt(block, item.name, item.index, 'lyrics').replace(/^-$/gm, '').trim();
+            let originText = textOf(primaryBlock);
+            let regionText = textOf(secondaryBlock);
 
             if (!originText && !regionText) continue;
 
             let originContent = originText;
             if (showChords) {
-                originContent = getSectionData(primaryBlock, item.name, item.index, 'lyrics_chord') || originText;
+                originContent = SongSequence.lineAt(primaryBlock, item.name, item.index, 'lyrics_chord') || originText;
                 const keyChange = parseInt(song.transpose, 10) || 0;
                 if (keyChange !== 0) {
                     const targetKey = getTargetKey(song.song_key, keyChange);

@@ -3,12 +3,14 @@ import re
 import json
 
 
+# The one list of section names and sequence codes.
+# song_sequence.js holds the same table: change both together.
 _SONG_SEQUENCE_RULES = (
     ('verse', 'v'),
     ('chorus', 'c'),
     ('bridge', 'b'),
-    ('prechorus', 'pre'),
-    ('postchorus', 'post'),
+    ('pre-chorus', 'pre'),
+    ('post-chorus', 'post'),
     ('tag', 'tag'),
     ('vamp', 'vamp'),
     ('intro', 'in'),
@@ -16,27 +18,25 @@ _SONG_SEQUENCE_RULES = (
     ('interlude', 'inter'),
     ('instrumental', 'inst'),
 )
+_NAME_BY_CODE = {code: name for name, code in _SONG_SEQUENCE_RULES}
 
 
-def _parse_sequence_token(raw_token):
-    token = raw_token.strip().lower()
-    match = re.fullmatch(r'([a-z-]+)(\d*)', token)
-    if match:
-        prefix, number = match.groups()
-        rule = next(
-            (rule for rule in _SONG_SEQUENCE_RULES if prefix in rule),
-            None
-        )
-        if rule:
-            return rule[0], max(0, int(number) - 1) if number else 0, number
-    return token, 0, ''
+def parse_sequence_token(raw_token):
+    """Return (section name, index, number). The name is None for an invalid code."""
+    match = re.fullmatch(r'([a-z]+)([1-9][0-9]*)?', raw_token.strip())
+    if match and match[1] in _NAME_BY_CODE:
+        number = match[2] or ''
+        return _NAME_BY_CODE[match[1]], int(number or 1) - 1, number
+    return None, 0, ''
 
 
 def normalize_import_sequence(sequence, verse_count=None):
     aliases = {
         'verse': 'v', 'chorus': 'c', 'bridge': 'b',
         'p': 'pre', 'pre-chorus': 'pre', 't': 'tag',
-        'i': 'in', 'intro': 'in', 'o': 'out', 'outro': 'out'
+        'i': 'in', 'intro': 'in', 'o': 'out', 'outro': 'out',
+        'prechorus': 'pre', 'post-chorus': 'post', 'postchorus': 'post',
+        'interlude': 'inter', 'instrumental': 'inst'
     }
     tokens = []
     for token in (sequence or '').split(','):
@@ -86,21 +86,19 @@ def parse_lyrics_for_slides(content, langs, sequence):
     langs = langs.split(',')
     lyrics_ = []
 
-    for token in sequence.split(','):
+    for token in (sequence or '').split(','):
         token = token.strip()
         if not token:
             continue
-        name, index, number = _parse_sequence_token(token)
-        temp = {"name": '{}{}'.format(name, ' ' + number if number else '')}
-        target = name.lower().replace('-', '', 1)
+        name, index, number = parse_sequence_token(token)
+        temp = {"name": '{} {}'.format(name, number) if number else name or token}
 
         for lang in langs:
             lang_data = next((block for block in parsed_data if block.get('lang') == lang), {})
             section = next(
                 (
                     section for section in lang_data.get('lyrics', [])
-                    if section.get('name')
-                    and section['name'].lower().replace('-', '', 1) == target
+                    if name and section.get('name') == name
                 ),
                 {}
             )
@@ -126,7 +124,8 @@ def parse_lyrics(content, sequence):
                 re.sub(r'(?m)^[ \t]*-[ \t]*(?:\n|$)', '', x)
                 for x in lines
             ]
-            visible_lines = [x for x in visible_lines if x.strip()]
+            # Keep blank entries, so the second entry stays number 2
+            visible_lines = [x if x.strip() else '' for x in visible_lines]
             
             processed_sections.append({
                 "name": section.get("name", ""),

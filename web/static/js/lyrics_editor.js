@@ -256,8 +256,8 @@ var LyricsEditor = (function() {
     function highlight(text) {
         var classes = {
             verse: 'hl-verse', chorus: 'hl-chorus', bridge: 'hl-bridge',
-            'pre-chorus': 'hl-prechorus', prechorus: 'hl-prechorus',
-            'post-chorus': 'hl-postchorus', postchorus: 'hl-postchorus'
+            'pre-chorus': 'hl-prechorus',
+            'post-chorus': 'hl-postchorus'
         };
         var escaped = escapeHtml(text);
         escaped = escaped.replace(/\[([^\]]+)\]/g, function(match, tag) {
@@ -430,9 +430,7 @@ var LyricsEditor = (function() {
 
     function sectionName(name) {
         var parts = name.match(/^(.*?)( \d+)?$/);
-        var canonical = parts[1].toLowerCase().replace('-', '');
-        var rules = typeof SongSequence === 'undefined' ? [] : SongSequence.rules;
-        var rule = rules.find(function(item) { return item.canonical === canonical; });
+        var rule = typeof SongSequence === 'undefined' ? null : SongSequence.ruleFor(parts[1].toLowerCase());
         return rule ? rule.label + (parts[2] || '') : name;
     }
 
@@ -537,15 +535,11 @@ var LyricsEditor = (function() {
     /* ---- Keeping songs.html's sequence in step --------------------------- */
 
     // The reverse of the section names parse_lyrics_for_slides() builds
-    var shortNames = {
-        verse: 'v', prechorus: 'pre', chorus: 'c', bridge: 'b', tag: 'tag', intro: 'in',
-        outro: 'out', postchorus: 'post', vamp: 'vamp', interlude: 'inter', instrumental: 'inst'
-    };
-
     function sequenceOf(slide) {
         return lyricItems(slide).map(function(item) {
             var parts = String(item.name || '').match(/^(.*?)(?: (\d+))?$/);
-            return (shortNames[parts[1]] || parts[1]) + (parts[2] || '');
+            var rule = SongSequence.ruleFor(parts[1]);
+            return (rule ? rule.prefix : parts[1]) + (parts[2] || '');
         });
     }
 
@@ -617,6 +611,7 @@ var LyricsEditor = (function() {
         if (slide.id === -1 || state.manual || after.join() === before.join()) {
             return null;
         }
+        if (!after.length) return null;
         // A section added or renamed here has no lyrics in the song library
         if (after.some(function(token) { return before.indexOf(token) === -1; })) {
             window.alert('The song planner keeps its old order, because a section was added or renamed.');

@@ -148,20 +148,12 @@ function generate_song_card(data, index) {
             // Sequence Palette Buttons
             let paletteButtons = '';
             if (Array.isArray(data.content)) {
-                let primaryContent = data.content.find(c => c.lang === primaryLanguage) || data.content[0];
-                if (primaryContent && Array.isArray(primaryContent.lyrics)) {
-                    primaryContent.lyrics.forEach(c => {
-                        let textSource = c.lyrics_text || c.lyrics; 
-                        if (!textSource) return; 
-                        
-                        let count = Array.isArray(textSource) ? textSource.length : 1;
-                        
-                        for (let i = 0; i < count; i++) {
-                            let tag = SEQUENCE_MAPPER.getShortTag(c.name, i, count);
-                            paletteButtons += `<button type="button" class="btn-palette ${c.name}" data-sec="${tag}" data-card-id="${cardId}">[${tag}]</button>`;
-                        }
-                    });
-                }
+                // Primary language first, so its section order is used
+                const ordered = [...data.content].sort((a, b) =>
+                    (b.lang === primaryLanguage) - (a.lang === primaryLanguage));
+                SEQUENCE_MAPPER.getOptions(ordered).forEach(({ token, name }) => {
+                    paletteButtons += `<button type="button" class="btn-palette ${name}" data-sec="${token}" data-card-id="${cardId}">[${token}]</button>`;
+                });
             }
 
             // Row 4: Sequence Container
@@ -206,7 +198,7 @@ function generate_song_card(data, index) {
                 list_1.setAttribute('id', 'song-' + cardId + '_' + token);
 
                 list_1.innerHTML =
-                    '<div name="lyrics_parts" class="lyric-content ' + token + ' ' + parsed.sectionName + '">' +
+                    '<div name="lyrics_parts" class="lyric-content ' + token + ' ' + (parsed.sectionName || '') + '">' +
                         '<div class="lyrics_buttons_container">' +
                             '<button type="button" class="btn-lyric btn-lyric-add add_sequence_btn" title="Add Section"><i class="fa-solid fa-plus"></i></button>' +
                             '<button type="button" class="btn-lyric btn-lyric-remove remove_sequence_btn" title="Remove Section"><i class="fa-solid fa-trash"></i></button>' +
@@ -265,7 +257,7 @@ $(document).on('click', '.btn-palette', function() {
     let formatted_lang1 = rawLyrics.lang1 ? rawLyrics.lang1.split("\n").join("<br />") : '<em>(No lyrics found)</em>';
     let newBlock = $(`
         <li class="ui-state-default lyric-item" id="song-${cardId}_${tag}">
-            <div name="lyrics_parts" class="lyric-content ${tag} ${parsed.sectionName}">
+            <div name="lyrics_parts" class="lyric-content ${tag} ${parsed.sectionName || ''}">
                 <div class="lyrics_buttons_container">
                     <button type="button" class="btn-lyric btn-lyric-add add_sequence_btn" title="Add Section"><i class="fa-solid fa-plus"></i></button>
                     <button type="button" class="btn-lyric btn-lyric-remove remove_sequence_btn" title="Remove Section"><i class="fa-solid fa-trash"></i></button>
@@ -298,17 +290,99 @@ function add_song_to_worship(worship_list) {
     return;
 }
 
-// Validate form values
+/* ---- Validation -------------------------------------------------------- */
+
+// Do any of the languages have text for this exact verse?
+function hasLyrics(content, sectionName, index) {
+    return (content || []).some(block =>
+        SEQUENCE_MAPPER.lineAt(block, sectionName, index, 'lyrics').trim());
+}
+
+// Each code must be valid and point at lyrics that exist
+function findSequenceProblems(sequence, content) {
+    const tokens = SEQUENCE_MAPPER.splitSequence(sequence);
+    if (!tokens.length) return ['Sequence cannot be blank.'];
+
+    const problems = [];
+    new Set(tokens).forEach(token => {
+        const { sectionName, index } = SEQUENCE_MAPPER.parseToken(token);
+        if (!sectionName) {
+            const codes = SEQUENCE_MAPPER.rules.map(rule => rule.prefix).join(', ');
+            problems.push(`"${token}" is not a sequence code. Use ${codes}, with an optional number.`);
+        } else if (!hasLyrics(content, sectionName, index)) {
+            problems.push(`"${token}" has no lyrics in any language.`);
+        }
+    });
+    return problems;
+}
+
+// A bracket like [Am7] or [D/F#], as opposed to a section header
+function isChord(text) {
+    return /^([A-G][#b]?(maj|min|dim|aug|sus|add|m|M|[0-9#b+°ø()\-])*(\/[A-G][#b]?)?|N\.?C\.?)$/.test(text.trim());
+}
+
+// Turns the editor's text into [{name, lyrics: [...]}] and lists any mistakes
+function parseSectionText(rawText) {
+    const sections = new Map();
+    const errors = new Set();
+    let current = null;   // the section being read
+
+    // Store the section being read
+    const close = () => {
+        if (current) sections.get(current.name)[current.index] = current.lines.join('\n').trim();
+        current = null;
+    };
+    // "Verse 2" -> {name: 'verse', number: '2'}, anything else -> null
+    const headerName = text => {
+        const match = text.trim().match(/^([A-Za-z\-]+)\s*(\d*)$/);
+        const name = match && match[1].toLowerCase();
+        return name && SEQUENCE_MAPPER.ruleFor(name) ? { name, number: match[2] } : null;
+    };
+
+    String(rawText || '').replace(/\r/g, '').split('\n').forEach(line => {
+        const bracket = line.match(/^\s*\[([^\[\]]*)\]\s*$/);   // a line that is only [something]
+        const header = bracket && headerName(bracket[1]);
+
+        // A section header starts a new section
+        if (header) {
+            close();
+            if (!sections.has(header.name)) sections.set(header.name, []);
+            const list = sections.get(header.name);
+            const index = header.number ? parseInt(header.number, 10) - 1 : list.length;
+            if (index < 0) {
+                errors.add(`[${bracket[1]}]: numbering starts at 1.`);
+                return;
+            }
+            if (list[index] !== undefined) {
+                errors.add(`[${bracket[1]}] is used twice. Number them [${header.name} 1], [${header.name} 2].`);
+            }
+            list[index] = '';
+            current = { name: header.name, index, lines: [] };
+            return;
+        }
+
+        // Any other line is lyrics. Check it for mistakes first.
+        if (bracket && !isChord(bracket[1])) {
+            const names = SEQUENCE_MAPPER.rules.map(rule => `[${rule.canonical}]`).join(' ');
+            errors.add(`[${bracket[1]}] is not a section name. Use ${names}.`);
+        } else if ([...line.matchAll(/\[([^\[\]]*)\]/g)].some(match => headerName(match[1]))) {
+            errors.add(`A section header must be on its own line: "${line.trim()}"`);
+        }
+
+        if (current) current.lines.push(line);
+        else if (line.trim()) errors.add(`Text before the first section header: "${line.trim()}"`);
+    });
+    close();
+
+    const lyrics = [...sections].map(([name, list]) => ({ name, lyrics: Array.from(list, text => text || '') }));
+    return { lyrics, errors: [...errors] };
+}
+
+// Run before a song is saved
 function validate_form(data) {
     // Title cannot be empty
     if (!data.title || data.title.trim() === '') {
         alert("Title cannot be blank!");
-        return false;
-    }
-
-    // Sequence cannot be empty
-    if (!data.sequence || data.sequence.trim() === '') {
-        alert("Sequence cannot be blank!");
         return false;
     }
 
@@ -318,17 +392,22 @@ function validate_form(data) {
         return false;
     }
 
-    for (const token of data.sequence.split(',').map(value => value.trim()).filter(Boolean)) {
-        const { sectionName, index } = SEQUENCE_MAPPER.parseToken(token);
-        const hasLyrics = data.content.some(language => {
-            const section = SEQUENCE_MAPPER.findSection(language, sectionName);
-            return section?.lyrics?.[index]?.trim();
-        });
-
-        if (!hasLyrics) {
-            alert(`No lyrics found for "${token}" in either language.`);
-            return false;
+    // Section names in every language, then the sequence
+    const problems = [];
+    data.content.forEach(block => {
+        // Text the editor could not read, kept exactly as typed
+        if (typeof block.draft === 'string') {
+            parseSectionText(block.draft).errors.forEach(error => problems.push(`${block.lang}: ${error}`));
+            return;
         }
+        (block.lyrics || []).forEach(section => {
+            if (!SEQUENCE_MAPPER.ruleFor(section.name)) problems.push(`${block.lang}: unknown section [${section.name}].`);
+        });
+    });
+    problems.push(...findSequenceProblems(data.sequence, data.content));
+    if (problems.length) {
+        alert(problems.join('\n'));
+        return false;
     }
 
     return true;
