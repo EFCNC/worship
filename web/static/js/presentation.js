@@ -214,7 +214,7 @@ function save_slides() {
         success: function(data) {
             alert('Slides Refreshed');
             socket.emit('reload');
-            window.location.reload();   // same admin page, whichever route it is served from
+            //window.location.reload();   // same admin page, whichever route it is served from
         },
         fail: function(data) {
             alert(data);

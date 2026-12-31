@@ -217,23 +217,26 @@ def worship_songs_editor(id):
 
 @app.route("/worship/<id>/chords")
 def get_weekly_chords(id):
-	songs = Utils.get_worship_songs(id)
-	ids = [str(song['id']) for song in songs]
-	chords = Utils.get_song_chords(ids)
+    all_items = Utils.get_worship_songs(id)
+    songs = [item for item in all_items if item['type'] == 'song']
 
-	for chord_data in chords:
-		chord_id = chord_data.get("id")
-    	# Find the matching weekly data for this specific song
-		weekly_data = next((song for song in songs if str(song.get("id")) == str(chord_id)), None)
+    song_ids = [str(song['id']) for song in songs]
+    raw_chords = Utils.get_song_chords(song_ids)
+    chords_by_id = {str(chord['id']): chord for chord in raw_chords}
 
-		if weekly_data and 'transpose' in weekly_data:
-			t_val = weekly_data['transpose']
-			chord_data['transpose_amount'] = int(t_val[0])
-		else:
-			chord_data['transpose_amount'] = 0
-		chord_data['language_version_order'] = weekly_data.get('language_version_order', []) if weekly_data else []
+    chords = [_build_weekly_chord(song, chords_by_id[str(song['id'])]) for song in songs]
 
-	return render_template('/worship/chords.html', chords=chords)
+    return render_template('/worship/chords.html', chords=chords)
+
+
+def _build_weekly_chord(song, base_chord):
+    return {
+        **base_chord,
+        'alt_sequence': song['alt_sequence'] or base_chord['alt_sequence'],
+        'transpose_amount': int(song['transpose'][0]),
+        'language_version_order': song['language_version_order'],
+    }
+
 
 @app.route("/worship/<id>/sheets")
 def get_weekly_sheets(id):
@@ -447,72 +450,61 @@ def assets():
 # -------- Slides Pages ---------
 
 # I think this one is specifically to reset a locked admin or lead page. We could make it slides/reset in the future.
-@app.route("/slides/admin1")
-def sildes_admin1():
+@app.route("/slides/reset")
+def slides_reset():
 	_init_slide()
 	global client
 	client = {'admin': [], 'lead': [], 'musician': [], 'view': []}
 	return slides_data
 
+LOCKED_MODES = {
+    'admin': ('slides/slides_admin.html', 'Admin'),
+    'lead': ('slides/slides_lead.html', 'Lead'),
+}
+
+REDIRECT_ROUTES = {
+    'sheets': 'get_weekly_sheets',
+    'chords': 'get_weekly_chords',
+}
+
 @app.route("/slides")
 def slides():
-	return render_template('slides/slides.html')
+    __update_client_mode('')
+    return render_template('slides/slides.html')
+
 
 @app.route("/slides/<mode>")
-def slides_viewer(mode=None):
-	lang = request.args.get('lang', '')
-	# EXPERIMENTAL LEAD START: Share the production Lead client lock and socket mode.
-	if mode == 'lead-experimental':
-		__update_client_mode('lead')
-	elif mode == 'admin-experimental':
-		__update_client_mode('admin')
-	else:
-		__update_client_mode(mode)
-	# EXPERIMENTAL LEAD END
-	if not mode:
-		return render_template('slides/slides.html', presentation=slides_data, mode='')
-	if not slides_data['data']:
-		__get_slide_json()
-	if mode in ('admin', 'admin-experimental'):
-		if len(client['admin']) > 0:
-			__update_client_mode('')
-			return "<script>alert('Only one Admin mode can be connected, please use different mode.');window.location.replace('../slides');</script>"
-		else:
-			admin_template = 'slides/slides_admin.html'
-			if mode == 'admin-experimental':
-				admin_template = 'slides/slides_admin_experimental.html'
-			return render_template(admin_template, presentation=slides_data, mode='admin')
-	elif mode == 'presenter':
-		# This controller intentionally has no shared lock.
-		__update_client_mode('')
-		return render_template('slides/slides_presenter.html', presentation=slides_data, mode='admin')
-	elif mode in ('lead', 'lead-experimental'):
-		if len(client['lead']) > 0:
-			__update_client_mode('')
-			return "<script>alert('Only one Lead mode can be connected, please use different mode.');window.location.replace('../slides');</script>"
-		# EXPERIMENTAL LEAD START: Remove this template selection when promoting the new controller.
-		lead_template = 'slides/slides_lead.html'
-		if mode == 'lead-experimental':
-			lead_template = 'slides/slides_lead_experimental.html'
-		# EXPERIMENTAL LEAD END
-		return render_template(lead_template, presentation=slides_data, mode='lead')
-	elif mode == 'view':
-		__update_client_mode('')
-		return render_template('slides/slides_view.html', presentation=slides_data, mode=mode)
-	elif mode == 'sheets':
-		__update_client_mode('')
-		coming_sunday = __get_sundays()["sunday"]
-		id = Utils.get_worship_id(coming_sunday)[0]
+def slides_viewer(mode):
+    if mode in REDIRECT_ROUTES:
+        __update_client_mode('')
+        coming_sunday = __get_sundays()["sunday"]
+        worship_id = Utils.get_worship_id(coming_sunday)[0]
+        return redirect(url_for(REDIRECT_ROUTES[mode], id=worship_id))
 
-		return redirect(url_for('get_weekly_sheets', id=id))
-	elif mode == 'chords':
-		__update_client_mode('')
-		coming_sunday = __get_sundays()["sunday"]
-		id = Utils.get_worship_id(coming_sunday)[0]
+    if not slides_data['data']:
+        __get_slide_json()
 
-		return redirect(url_for('get_weekly_chords', id=id))
-	
-	return render_template('slides/slides.html', presentation=slides_data, mode=mode)
+    if mode in LOCKED_MODES:
+        template, label = LOCKED_MODES[mode]
+        if client[mode]:
+            __update_client_mode('')
+            return (
+                f"<script>alert('Only one {label} mode can be connected, "
+                f"please use different mode.');window.location.replace('{url_for('slides')}');</script>"
+            )
+        __update_client_mode(mode)
+        return render_template(template, presentation=slides_data, mode=mode)
+
+    __update_client_mode('')
+
+    if mode == 'presenter':
+        return render_template('slides/slides_presenter.html', presentation=slides_data, mode='admin')
+
+    if mode == 'view':
+        return render_template('slides/slides_view.html', presentation=slides_data, mode='view')
+
+    return render_template('slides/slides.html', presentation=slides_data, mode=mode)
+
 
 # --------- Admin Pages ---------
 @app.route("/admin")
