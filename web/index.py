@@ -72,44 +72,36 @@ def sync_live_mode():
 	response = dict(slides_data)
 	response['control_type'] = 'pos'
 	response['target_mode'] = ''
+	response['live_sync'] = True
 	response['from'] = 'lead'
 	emit('response', response, broadcast=True)
-
-def _accept_control(data):
-	control_type = data.get('type')
-	if (control_type == 'display_mode' and
-			data.get('value') not in ('normal', 'blank', 'blackout')):
-		return False
-	return True
-
-def _update_control_state(data):
-	control_type = data['type']
-	if control_type == 'pos':
-		slides_data['dynamic'] = ''
-		if slides_data['pos'][0] != data['value'][0]:
-			slides_data['key'] = 0
-	slides_data[control_type] = data['value']
-	slides_data['from'] = data.get('from')
-
-def _build_control_response(data):
-	control_type = data['type']
-	response = dict(slides_data)
-	response['control_type'] = control_type
-	response['target_mode'] = data.get('mode', '')
-	if control_type == 'pos':
-		response['sender_id'] = data.get('sender_id')
-		response['sequence'] = data.get('sequence')
-	elif control_type == 'display_mode':
-		response['value'] = slides_data['display_mode']
-	return response
 
 @socketio.on('control')
 def handle_control(data):
 	print('Received message:', data)
-	if not _accept_control(data):
+	if (data.get('type') == 'display_mode' and
+			data.get('value') not in ('normal', 'blank', 'blackout')):
 		return
-	_update_control_state(data)
-	emit('response', _build_control_response(data), broadcast=True)
+	# Edit Mode keeps Admin navigation local. Live Mode marks its position
+	# updates explicitly so those events can move both Lead and View.
+	if (data.get('type') == 'pos' and data.get('from') == 'admin' and
+			not data.get('live_sync')):
+		return
+	if data['type'] == 'pos': # When data is about position change, empty dynamic
+		slides_data['dynamic'] = ''
+		if slides_data['pos'][0] != data['value'][0]: # When pos is different (new slide), change key to 0
+			slides_data['key'] = 0
+	slides_data[data['type']] = data['value']
+	# Older admin pages did not include "from" for broadcast messages. An empty
+	# source still tells every connected display to process the live update.
+	slides_data['from'] = data.get('from', '')
+	response = dict(slides_data)
+	response['control_type'] = data['type']
+	response['target_mode'] = data.get('mode', '')
+	response['live_sync'] = bool(data.get('live_sync'))
+	if data['type'] == 'display_mode':
+		response['value'] = slides_data['display_mode']
+	emit('response', response, broadcast=True)
 
 @socketio.on('msg')
 def handle_announcement(data):
@@ -254,11 +246,9 @@ def get_weekly_sheets(id):
 
 @app.route("/worship/schedule")
 def schedule():
-	year = request.args.get('year', None)
-	if not year:
-		now = datetime.now()
-		year = str(now.year)
-	sundays = __get_sundays(year)
+	now = datetime.now()
+	year = str(now.year)
+	sundays = __get_sundays()
 	allsundays = sundays['all']
 	assigned = []
 	booked = Utils.list_team(year)
@@ -269,13 +259,7 @@ def schedule():
 			assigned.append([sun, []])
 	team = Utils.list_team()
 	marked = Utils.get_marked_user()
-	all_worship_dates = Utils.get_worship_dates()
-	available_years = sorted({
-		str(date[:4])
-		for date in all_worship_dates
-		if date and len(date) >= 4 and date[:4].isdigit()
-	})
-	return render_template('worship/schedule.html', booked=assigned, team=team, marked=marked, sunday=sundays['sunday'], years=[year, available_years])
+	return render_template('worship/schedule.html', booked=assigned, team=team, marked=marked, sunday=sundays['sunday'])
 
 @app.route("/song/list")
 def song_list():
@@ -500,7 +484,8 @@ def admin_home():
 def admin_info():
 	coming_sunday = __get_sundays()["sunday"]
 	id = Utils.get_worship_id(coming_sunday)[0]
-	return render_template('admin/info.html', id=id)
+	all_worship_dates = Utils.get_worship_dates()
+	return render_template('admin/info.html', id=id, sundays=all_worship_dates)
 
 @app.route("/admin/people")
 def admin_people():
@@ -515,12 +500,13 @@ def admin_people():
 
 @app.route("/admin/calendar")
 def admin_calendar():
-	year = request.args.get('year', None)
-	if not year:
-		now = datetime.now()
-		year = now.year
-	column, calendar, years = Utils.get_calendar(str(year))
-	return render_template('admin/calendar.html', column=column, calendar=calendar, years=[year, years])
+	now = datetime.now()
+	year = now.year
+	column, calendar = Utils.get_calendar(str(year))
+	# Include the year after
+	column1, calendar1 = Utils.get_calendar(str(year+1))
+	calendar += calendar1
+	return render_template('admin/calendar.html', column=column, calendar=calendar)
 
 @app.route("/admin/report/<id>")
 def admin_report(id):
@@ -550,8 +536,8 @@ def playground(name):
 	'''
 	return render_template(name+'.html')
 
-def __get_sundays(year=None):
-	sundays = Tools.allsundays(year)
+def __get_sundays():
+	sundays = Tools.allsundays()
 	id = Utils.get_worship_id(sundays[0])[0]
 	return dict(sunday=sundays[0], all=sundays[1], worship_id=id)
 
