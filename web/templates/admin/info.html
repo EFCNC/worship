@@ -163,8 +163,7 @@
     let current_week;
     id = {{ id|safe }};
     let d = new Date();
-    const sundays = [];
-    getSundays(new Date().getFullYear());
+    const sundays = {{ sundays|safe }};
 
 
     $(document).ready(function () {
@@ -280,19 +279,6 @@
         $("#content .info_list").last().find('span').focus();
         content.push({'id': -1, 'info': 'New Prayer Request', 'type': 'caring', 'date': current_week});
     });
-
-    function getSundays(year) {
-        var i = year-1;
-        while (i <= year+1) {
-            let date = new Date(i, 0, 1); // January 1 of the specified year
-            date.setDate(date.getDate() + (7 - date.getDay()) % 7); // Find the first Sunday
-            while (date.getFullYear() === i) {
-                sundays.push(new Date(date).toLocaleDateString('en-CA')); // Add the Sunday to the array
-                date.setDate(date.getDate() + 7); // Move to the next Sunday
-            }
-            i++;
-        }
-    }
 
     function showDatesNavigation(i) {
         if (i > 0) {
