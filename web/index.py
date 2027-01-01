@@ -517,7 +517,8 @@ def admin_home():
 def admin_info():
 	coming_sunday = __get_sundays()["sunday"]
 	id = Utils.get_worship_id(coming_sunday)[0]
-	return render_template('admin/info.html', id=id)
+	all_worship_dates = Utils.get_worship_dates()
+	return render_template('admin/info.html', id=id, sundays=all_worship_dates)
 
 @app.route("/admin/people")
 def admin_people():
